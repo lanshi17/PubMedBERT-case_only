@@ -165,3 +165,36 @@ baselines for comparison, not results of this joint model:
 The joint model should be evaluated per task with the same group/time splits;
 report both APs, both fixed-threshold P/R/F1s, and the combined decision
 confusion matrix.
+
+## Joint model retrain (2026-11-27)
+
+Trained on the 974-document prenatal corpus (`data/case_relevance.csv`,
+gitignored, derived from the source project's labels) with
+`configs/multitask_dora.yaml` on one RTX 4060: 5-fold composite-stratified CV
+over both task labels, 685 train / 94 inner val / 195 test per fold, ~11 min
+per fold.
+
+| Fold | Relevance AP | Relevance F1 | Case AP | Case F1 |
+| --- | --- | --- | --- | --- |
+| 0 | 0.9144 | 0.8897 | 0.9946 | 0.9664 |
+| 1 | 0.9305 | 0.9110 | 0.9899 | 0.9024 |
+| 2 | 0.9201 | 0.8904 | 0.9797 | 0.9125 |
+| 3 | 0.9384 | 0.9030 | 0.9901 | 0.9065 |
+| 4 | 0.9433 | 0.8954 | 0.9904 | 0.9136 |
+| mean | 0.9293 ± 0.0108 | 0.8979 ± 0.0081 | 0.9889 ± 0.0049 | 0.9203 ± 0.0234 |
+
+Out-of-fold at the saved per-task threshold (weak relevance labels excluded):
+
+| Task | OOF AP | OOF F1 | Precision | Recall | Threshold | Temperature |
+| --- | --- | --- | --- | --- | --- | --- |
+| relevance | 0.921 | 0.896 | 0.847 | 0.951 | 0.564 | 0.35 |
+| case | 0.985 | 0.943 | 0.959 | 0.928 | 0.838 | 0.40 |
+
+Against the separate-model baselines above, the shared encoder costs nothing
+measurable: relevance AP 0.921 vs 0.885 (different split protocol — ours is
+5-fold over the full 974 rows), case AP 0.989 ± 0.005 vs 0.987 ± 0.010 and case
+OOF F1 0.943 vs 0.938.
+
+Artifacts: `artifacts/multitask/{cv,checkpoint,config.json,report.md}`; exact
+command, timings and the provenance check of the labels are in
+`docs/evidence/EVIDENCE-002.md`.
