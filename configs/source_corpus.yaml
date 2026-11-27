@@ -1,0 +1,79 @@
+project: pubmedbert-multitask-source
+seed: 42
+device: auto
+output_dir: artifacts/source
+
+# Use this config with `prepare-data` when the input CSV follows the source
+# corpus schema: relevance in `label`, design in `design`.
+data:
+  path: data/labeled_papers.csv
+  doc_id_column: doc_id
+  group_column: group_id
+  title_column: title
+  abstract_column: abstract
+  text_column: text
+  weak_column: weak
+  label_source_column: label_source
+  input_mode: full
+  eval_exclude_weak: true
+  primary_task: relevance
+  tasks:
+    relevance:
+      label_mode: column
+      label_column: label
+      weight: 1.0
+      class_weight: balanced
+      eval_exclude_weak: true
+      threshold:
+        policy: target_recall
+        target_recall: 0.95
+      review_margin: 0.15
+    case:
+      label_mode: design_regex
+      design_column: design
+      positive_regex: '^case\s+(report|series)\b'
+      negative_regex: 'cohort|screening|review|method|validation|registry'
+      weight: 1.0
+      class_weight: balanced
+      eval_exclude_weak: false
+      threshold:
+        policy: max_f1
+        target_precision: 0.90
+      review_margin: 0.05
+      short_text:
+        min_tokens: 128
+        short_threshold: 0.75
+        review_margin: 0.05
+
+encoder:
+  model_id: NeuML/pubmedbert-base-embeddings
+  chunk_tokens: 480
+  max_chunks: 12
+  keep_first: 2
+  max_length: 480
+
+adapter:
+  type: dora
+  r: 16
+  alpha: 32
+  dropout: 0.05
+  target_modules: [query, value]
+
+training:
+  epochs: 4
+  batch_size: 2
+  eval_batch_size: 8
+  grad_accum: 4
+  lr: 2.0e-4
+  weight_decay: 0.01
+  warmup_ratio: 0.06
+  grad_clip: 1.0
+  patience: 2
+  amp: auto
+  monitor: mean_ap
+  num_workers: 0
+
+cv:
+  n_folds: 5
+  val_frac: 0.12
+  seed: 42

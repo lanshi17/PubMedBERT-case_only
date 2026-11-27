@@ -221,3 +221,12 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Project: virtualenv, generated artifacts, corpora, model weights
+.venv/
+artifacts/
+data/*.csv
+!data/README.md
+*.pt
+*.bin
+*.safetensors

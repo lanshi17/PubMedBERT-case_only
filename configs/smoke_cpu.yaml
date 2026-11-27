@@ -1,0 +1,66 @@
+project: pubmedbert-multitask-smoke
+seed: 42
+device: cpu
+output_dir: artifacts/smoke
+
+data:
+  path: data/case_relevance.csv
+  doc_id_column: doc_id
+  group_column: group_id
+  title_column: title
+  abstract_column: abstract
+  text_column: text
+  input_mode: title_abstract
+  eval_exclude_weak: false
+  primary_task: relevance
+  tasks:
+    relevance:
+      label_mode: column
+      label_column: relevance
+      weight: 1.0
+      class_weight: balanced
+      threshold:
+        policy: target_recall
+        target_recall: 0.95
+      review_margin: 0.15
+    case:
+      label_mode: column
+      label_column: case
+      weight: 1.0
+      class_weight: balanced
+      threshold:
+        policy: max_f1
+        target_precision: 0.90
+
+encoder:
+  model_id: hf-internal-testing/tiny-random-bert
+  chunk_tokens: 64
+  max_chunks: 2
+  keep_first: 1
+  max_length: 64
+
+adapter:
+  type: dora
+  r: 4
+  alpha: 8
+  dropout: 0.05
+  target_modules: [query, value]
+
+training:
+  epochs: 1
+  batch_size: 2
+  eval_batch_size: 4
+  grad_accum: 1
+  lr: 2.0e-4
+  weight_decay: 0.01
+  warmup_ratio: 0.06
+  grad_clip: 1.0
+  patience: 1
+  amp: false
+  monitor: mean_ap
+  num_workers: 0
+
+cv:
+  n_folds: 2
+  val_frac: 0.2
+  seed: 42
