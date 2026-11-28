@@ -71,6 +71,8 @@ def cmd_train(args: argparse.Namespace) -> int:
     cfg = _load(args.config, args.root)
     if args.device:
         cfg = replace(cfg, device=args.device)
+    if args.seed is not None:
+        cfg = replace(cfg, seed=args.seed, cv=replace(cfg.cv, seed=args.seed))
     if args.output_dir:
         cfg = replace(cfg, output_dir=Path(args.output_dir).expanduser().resolve())
     tokenizer = build_tokenizer(cfg)
@@ -92,7 +94,9 @@ def cmd_train(args: argparse.Namespace) -> int:
 
 
 def cmd_predict(args: argparse.Namespace) -> int:
-    predictor = MultiTaskPredictor(args.config, device=args.device)
+    predictor = MultiTaskPredictor(
+        args.config, device=args.device, ensemble=bool(getattr(args, "ensemble", False))
+    )
     docs = _read_docs(Path(args.input).expanduser())
     output = predictor.predict_docs(docs)
     destination = Path(args.output).expanduser()
@@ -128,6 +132,7 @@ def build_parser() -> argparse.ArgumentParser:
     train.add_argument("--cv-only", action="store_true")
     train.add_argument("--final-only", action="store_true")
     train.add_argument("--limit", type=int, default=None)
+    train.add_argument("--seed", type=int, default=None, help="override model and CV seed")
     train.add_argument("--device", choices=["auto", "cpu", "cuda"], default=None)
     train.add_argument("--output-dir", default=None)
     train.set_defaults(func=cmd_train)
@@ -137,6 +142,11 @@ def build_parser() -> argparse.ArgumentParser:
     predict.add_argument("--input", required=True)
     predict.add_argument("--output", required=True)
     predict.add_argument("--device", choices=["auto", "cpu", "cuda"], default=None)
+    predict.add_argument(
+        "--ensemble",
+        action="store_true",
+        help="average the final model with cv/fold_*/model.pt (needs cv.save_fold_models)",
+    )
     predict.set_defaults(func=cmd_predict)
     return parser
 

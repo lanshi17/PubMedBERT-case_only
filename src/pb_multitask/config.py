@@ -9,6 +9,8 @@ from typing import Any
 
 import yaml
 
+from .decisions import DecisionLabels, FinalConfig
+
 
 class ConfigError(ValueError):
     """Raised when a configuration file is missing or inconsistent."""
@@ -29,6 +31,12 @@ class ShortTextConfig:
 
 
 @dataclass(frozen=True)
+class DecisionsConfig:
+    final: FinalConfig = field(default_factory=FinalConfig)
+    postprocess: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class TaskConfig:
     name: str
     label_mode: str = "column"
@@ -42,6 +50,7 @@ class TaskConfig:
     threshold: ThresholdConfig = field(default_factory=ThresholdConfig)
     review_margin: float = 0.15
     short_text: ShortTextConfig | None = None
+    decision: DecisionLabels = field(default_factory=DecisionLabels)
 
 
 @dataclass(frozen=True)
@@ -50,6 +59,7 @@ class DataConfig:
     tasks: dict[str, TaskConfig]
     doc_id_column: str = "doc_id"
     group_column: str | None = "group_id"
+    group_from_column: str | None = None
     title_column: str = "title"
     abstract_column: str = "abstract"
     text_column: str = "text"
@@ -95,6 +105,7 @@ class TrainingConfig:
     amp: str = "auto"
     monitor: str = "mean_ap"
     num_workers: int = 0
+    final_val_frac: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -102,6 +113,7 @@ class CVConfig:
     n_folds: int = 5
     val_frac: float = 0.12
     seed: int = 42
+    save_fold_models: bool = False
 
 
 @dataclass(frozen=True)
@@ -112,6 +124,7 @@ class Config:
     training: TrainingConfig
     cv: CVConfig
     output_dir: Path
+    decisions: DecisionsConfig = field(default_factory=DecisionsConfig)
     project: str = "pubmedbert-multitask"
     seed: int = 42
     device: str = "auto"
@@ -153,6 +166,10 @@ class Config:
             },
             "training": asdict(self.training),
             "cv": asdict(self.cv),
+            "output": {
+                "final": asdict(self.decisions.final),
+                "postprocess": list(self.decisions.postprocess),
+            },
         }
         return raw
 
@@ -175,6 +192,7 @@ def _path(value: str | Path | None, base: Path) -> Path:
 def _task(name: str, raw: dict[str, Any]) -> TaskConfig:
     threshold_raw = raw.get("threshold", {}) or {}
     short_raw = raw.get("short_text")
+    decision_raw = raw.get("decision", {}) or {}
     return TaskConfig(
         name=name,
         label_mode=str(raw.get("label_mode", "column")),
@@ -192,6 +210,11 @@ def _task(name: str, raw: dict[str, Any]) -> TaskConfig:
         ),
         review_margin=float(raw.get("review_margin", 0.15)),
         short_text=ShortTextConfig(**short_raw) if short_raw else None,
+        decision=DecisionLabels(
+            positive=str(decision_raw.get("positive", "positive")),
+            review=str(decision_raw.get("review", "review")),
+            negative=str(decision_raw.get("negative", "negative")),
+        ),
     )
 
 
@@ -216,17 +239,36 @@ def load_config(path: str | Path, *, base_dir: str | Path | None = None) -> Conf
     if not isinstance(tasks_raw, dict) or not tasks_raw:
         raise ConfigError("data.tasks must define at least one task")
     tasks = {str(name): _task(str(name), value or {}) for name, value in tasks_raw.items()}
+    output_raw = raw.get("output") or {}
+    final_raw = output_raw.get("final") or {}
+    decisions = DecisionsConfig(
+        final=FinalConfig(
+            mode=str(final_raw.get("mode", "join")),
+            gate=final_raw.get("gate"),
+            allow=tuple(str(item) for item in (final_raw.get("allow") or ())),
+            blocked={
+                str(key): str(value) for key, value in (final_raw.get("blocked") or {}).items()
+            },
+            combine={
+                str(key): str(value) for key, value in (final_raw.get("combine") or {}).items()
+            },
+            separator=str(final_raw.get("separator", "_")),
+        ),
+        postprocess=tuple(str(item) for item in (output_raw.get("postprocess") or ())),
+    )
 
     cfg = Config(
         project=str(raw.get("project", "pubmedbert-multitask")),
         seed=int(raw.get("seed", 42)),
         device=str(raw.get("device", "auto")),
         output_dir=_path(raw.get("output_dir", "artifacts/multitask"), base),
+        decisions=decisions,
         data=DataConfig(
             path=_path(data_raw.get("path"), base),
             tasks=tasks,
             doc_id_column=str(data_raw.get("doc_id_column", "doc_id")),
             group_column=data_raw.get("group_column", "group_id"),
+            group_from_column=data_raw.get("group_from_column"),
             title_column=str(data_raw.get("title_column", "title")),
             abstract_column=str(data_raw.get("abstract_column", "abstract")),
             text_column=str(data_raw.get("text_column", "text")),
@@ -270,11 +312,13 @@ def load_config(path: str | Path, *, base_dir: str | Path | None = None) -> Conf
             amp=str((raw.get("training") or {}).get("amp", "auto")).lower(),
             monitor=str((raw.get("training") or {}).get("monitor", "mean_ap")),
             num_workers=int((raw.get("training") or {}).get("num_workers", 0)),
+            final_val_frac=float((raw.get("training") or {}).get("final_val_frac", 0.0)),
         ),
         cv=CVConfig(
             n_folds=int((raw.get("cv") or {}).get("n_folds", 5)),
             val_frac=float((raw.get("cv") or {}).get("val_frac", 0.12)),
             seed=int((raw.get("cv") or {}).get("seed") or raw.get("seed") or 42),
+            save_fold_models=bool((raw.get("cv") or {}).get("save_fold_models", False)),
         ),
     )
     validate_config(cfg)
@@ -318,6 +362,8 @@ def validate_config(cfg: Config) -> None:
         monitor_task = cfg.training.monitor[: -len("_ap")]
         if monitor_task not in cfg.task_names:
             raise ConfigError(f"monitor task {monitor_task!r} is not in tasks")
+    if not 0.0 <= cfg.training.final_val_frac < 1.0:
+        raise ConfigError("training.final_val_frac must be in [0, 1)")
     if cfg.cv.n_folds < 2:
         raise ConfigError("cv.n_folds must be >= 2")
     if not 0.0 < cfg.cv.val_frac < 1.0:
@@ -352,3 +398,20 @@ def validate_config(cfg: Config) -> None:
             raise ConfigError(f"{task_cfg.name}: weight must be > 0")
         if task_cfg.review_margin < 0:
             raise ConfigError(f"{task_cfg.name}: review_margin must be >= 0")
+
+    final = cfg.decisions.final
+    if final.mode not in {"gate", "join"}:
+        raise ConfigError("output.final.mode must be gate or join")
+    if final.gate is not None and final.gate not in cfg.task_names:
+        raise ConfigError(f"output.final.gate {final.gate!r} is not in tasks")
+    if not final.separator:
+        raise ConfigError("output.final.separator must not be empty")
+    for reference in cfg.decisions.postprocess:
+        if ":" not in reference:
+            raise ConfigError(
+                f"output.postprocess entry {reference!r} must be 'module:function' or 'file.py:function'"
+            )
+    for task_cfg in cfg.data.tasks.values():
+        labels = task_cfg.decision
+        if len({labels.positive, labels.review, labels.negative}) != 3:
+            raise ConfigError(f"{task_cfg.name}: decision labels must be distinct")

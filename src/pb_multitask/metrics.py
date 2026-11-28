@@ -162,29 +162,3 @@ def apply_temperature(probs: np.ndarray, temperature: float) -> np.ndarray:
     return 1.0 / (1.0 + np.exp(-logits / max(temperature, 1e-6)))
 
 
-def guarded_decision(
-    score: float,
-    n_tokens: int | None,
-    *,
-    threshold: float,
-    review_margin: float,
-    min_tokens: int = 128,
-    short_threshold: float = 0.75,
-) -> str:
-    """Map P(case) to ``case`` / ``non-case`` / ``insufficient``.
-
-    Short documents need the higher ``short_threshold`` for a positive call;
-    scores between the normal threshold and that bar abstain.
-    """
-
-    if n_tokens is not None and n_tokens < min_tokens:
-        if score >= short_threshold:
-            return "case"
-        if score < threshold:
-            return "non-case"
-        return "insufficient"
-    if score >= threshold:
-        return "case"
-    if score >= threshold - review_margin:
-        return "insufficient"
-    return "non-case"

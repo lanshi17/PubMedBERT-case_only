@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 
 import pandas as pd
+import pytest
 from conftest import FakeTokenizer, tiny_config
 
+from pb_multitask.config import ConfigError
 from pb_multitask.data import chunk_text, collate_examples, load_documents, prepare_frame
 
 
@@ -127,3 +130,28 @@ def test_collate_masks_missing_labels() -> None:
     assert batch["owners"].tolist() == [0, 0, 1]
     assert batch["labels"]["relevance"].tolist() == [1, 0]
     assert batch["labels"]["case"].tolist() == [-1, 1]
+
+
+def _frame(rows: list[dict[str, str]]) -> pd.DataFrame:
+    return pd.DataFrame(rows)
+
+
+def test_group_from_column_supplies_group_id(tmp_path: Path) -> None:
+    cfg = tiny_config(tmp_path)
+    cfg = replace(cfg, data=replace(cfg.data, group_column=None, group_from_column="year"))
+    frame = _frame(
+        [
+            {"doc_id": "d1", "year": "2021", "title": "a", "relevance": "1", "case": "1"},
+            {"doc_id": "d2", "year": "2021", "title": "b", "relevance": "0", "case": "0"},
+        ]
+    )
+    out = prepare_frame(frame, cfg)
+    assert out["group_id"].tolist() == ["2021", "2021"]
+
+
+def test_group_from_column_missing_raises(tmp_path: Path) -> None:
+    cfg = tiny_config(tmp_path)
+    cfg = replace(cfg, data=replace(cfg.data, group_column=None, group_from_column="year"))
+    frame = _frame([{"doc_id": "d1", "title": "a", "relevance": "1", "case": "1"}])
+    with pytest.raises(ConfigError):
+        prepare_frame(frame, cfg)

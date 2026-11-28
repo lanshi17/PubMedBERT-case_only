@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -129,11 +129,22 @@ def run_cv(
                     }
                 )
 
+        checkpoint_rel: str | None = None
+        if cfg.cv.save_fold_models:
+            fold_dir = cv_dir / f"fold_{fold}"
+            fold_dir.mkdir(parents=True, exist_ok=True)
+            torch.save(
+                {"model_state": model.state_dict(), "task_names": list(cfg.task_names)},
+                fold_dir / "model.pt",
+            )
+            checkpoint_rel = f"fold_{fold}/model.pt"
+
         result = {
             "fold": fold,
             "n_train": len(train),
             "n_val": len(val),
             "n_test": len(test),
+            "checkpoint": checkpoint_rel,
             "best_epoch": info["best_epoch"],
             "best_monitor": info["best_monitor"],
             "trainable": info["trainable"],
@@ -172,6 +183,18 @@ def _aggregate(folds: list[dict[str, Any]], task: str, key: str) -> tuple[float,
     return float(np.mean(values)), float(np.std(values))
 
 
+def _task_metadata(cfg: Config, task: str) -> dict[str, Any]:
+    """Per-task decision metadata carried into ``config.json``."""
+
+    task_cfg = cfg.data.tasks[task]
+    short = asdict(task_cfg.short_text) if task_cfg.short_text is not None else None
+    return {
+        "decision": asdict(task_cfg.decision),
+        "review_margin": task_cfg.review_margin,
+        "short_text": short,
+    }
+
+
 def train_final(
     cfg: Config,
     examples: list[Example],
@@ -186,9 +209,18 @@ def train_final(
     epochs = max(1, min(cfg.training.epochs, epochs))
     print(f"final: training on {len(examples)} rows for {epochs} epochs", flush=True)
 
+    train_examples: list[Example] = examples
+    val_examples: list[Example] | None = None
+    if cfg.training.final_val_frac > 0:
+        inner_cfg = replace(cfg, cv=replace(cfg.cv, val_frac=cfg.training.final_val_frac))
+        fit_idx, val_idx = split_train_val(examples, np.arange(len(examples)), inner_cfg)
+        train_examples = [examples[int(i)] for i in fit_idx]
+        val_examples = [examples[int(i)] for i in val_idx]
+        print(f"final: holding out {len(val_examples)} rows for early stopping", flush=True)
+
     model = build_model(cfg)
     trainer = Trainer(model, tokenizer, cfg, device)
-    info = trainer.fit(examples, None, epochs=epochs, seed=cfg.seed)
+    info = trainer.fit(train_examples, val_examples, epochs=epochs, seed=cfg.seed)
 
     checkpoint_dir = cfg.output_dir / "checkpoint"
     checkpoint_dir.mkdir(parents=True, exist_ok=True)
@@ -246,7 +278,7 @@ def train_final(
 
     trainable, total = trainable_parameters(model)
     resolved = {
-        "schema_version": 1,
+        "schema_version": 2,
         "name": "pubmedbert-multitask-dora",
         "created_at": datetime.now(timezone.utc).isoformat(),
         "model": {
@@ -258,11 +290,17 @@ def train_final(
         "checkpoint": "checkpoint/model.pt",
         "thresholds": thresholds,
         "calibration": calibration,
+        "tasks": {task: _task_metadata(cfg, task) for task in cfg.task_names},
+        "output": {
+            "final": asdict(cfg.decisions.final),
+            "postprocess": list(cfg.decisions.postprocess),
+        },
         "metrics": metrics,
         "data": stats,
         "training": {
             "epochs": epochs,
             "final_epochs": info["best_epoch"],
+            "final_val_ids": [example.doc_id for example in (val_examples or [])],
             "trainable": trainable,
             "total": total,
             "config": cfg.to_dict(root=Path.cwd()),

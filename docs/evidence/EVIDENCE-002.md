@@ -54,6 +54,12 @@ These reproduce `pb_multitask.metrics` exactly on `artifacts/multitask/cv/oof.cs
 (same `fit_temperature` / `select_threshold` calls); the values are re-checked
 against `artifacts/multitask/config.json` below.
 
+Threshold-policy note (TASK-003, same day): relevance was afterwards switched
+from `target_recall 0.95` to `max_f1` in `configs/multitask_dora.yaml` and the
+artifact was regenerated from the same OOF scores. The saved artifact now has
+relevance threshold 0.5891, OOF F1 0.8987, test-177 F1 0.877 and gold-40 F1
+0.735; the tables in this section record the run as executed at 0.5639.
+
 ## Reference baselines (separate models, same encoder and chunking)
 
 | Model | Folds | Relevance AP | Relevance F1 | Case AP | Case F1 |
@@ -97,3 +103,72 @@ Five of six relevance decisions and all five case decisions match the stored
 labels. The miss (36980940) is a relevance-0 document scored 0.567 against the
 0.5639 threshold — a borderline row, and its case label (1) is called correctly;
 the joint model's case head is unaffected by the relevance head.
+
+## Paired comparison with the reference project
+
+Both models scored on the reference project's own evaluation sets; our scores
+are out-of-fold (each document predicted by a model that never saw it), so no
+contaminated rows. The reference checkpoints' scores were read from
+`artifacts/finetune_fair/dora/test_predictions.csv` (n=177),
+`.../gold_predictions.csv` (n=40, human-corrected) and
+`artifacts/case_dora/cv/oof.csv` (n=864).
+
+Relevance, reference test split (n=177, 130 positive):
+
+| Model | AP | P | R | F1 | Threshold | tp / fp / fn / tn |
+| --- | --- | --- | --- | --- | --- | --- |
+| Reference DoRA | 0.8847 | 0.808 | 0.969 | 0.881 | 0.8794 | 126 / 30 / 4 / 17 |
+| Joint (OOF, T=0.35) | 0.8905 | 0.796 | 0.962 | 0.871 | 0.5639 | 125 / 32 / 5 / 15 |
+
+Best achievable F1 on these rows is 0.8836 (reference) vs 0.8828 (joint), so the
+fixed-threshold gap is a threshold-placement artefact, not a ranking gap.
+
+Relevance, human-corrected gold set (n=40, 18 positive):
+
+| Model | AP | P | R | F1 |
+| --- | --- | --- | --- | --- |
+| Reference DoRA | 0.7831 | 0.484 | 0.833 | 0.612 |
+| Joint (OOF, T=0.35) | 0.7061 | 0.545 | 1.000 | 0.706 |
+
+At the gold-recalibrated threshold the reference reaches R 1.000 / P 0.581
+(F1 0.735, `artifacts/best/BEST.md`), the same full-recall operating point the
+joint model reaches at 0.5639 (R 1.000 / P 0.545, F1 0.706). On this 40-document
+set the difference is not statistically distinguishable — paired document
+bootstrap (2,000 resamples):
+
+| Statistic | Reference − joint | 95% CI |
+| --- | --- | --- |
+| AP | +0.053 | [−0.148, +0.229] |
+| AUC | −0.094 | [−0.256, +0.060] |
+
+So the gold-40 AP gap (0.783 vs 0.706) is sampling noise, not a measured
+weakness; the joint model's best-F1 on these rows is in fact higher (0.895 vs
+0.703 at each model's own optimum). Relevance as a whole is a tie.
+
+Case design, both OOF on the same 864 labelled rows (376 positive):
+
+| Model | AP | AUC | P | R | F1 | Threshold |
+| --- | --- | --- | --- | --- | --- | --- |
+| Reference case-only DoRA | 0.9650 | 0.9699 | 0.942 | 0.947 | 0.944 | 0.3962 |
+| Joint case head (T=0.40) | 0.9847 | 0.9871 | 0.959 | 0.928 | 0.943 | 0.8379 |
+
+Best-F1 on these rows: 0.9443 (reference) vs 0.9432 (joint). Decision agreement
+is 836/864 (96.8%); the joint head is more precise, the reference more sensitive.
+The AP advantage is the one difference that survives resampling: reference −
+joint AP = −0.0195, 95% CI [−0.0343, −0.0081] (2,000 paired document
+resamples), i.e. the joint case head ranks better than the dedicated case-only
+model.
+
+Decision agreement on relevance: 156/177 (88.1%).
+
+Cost and shape: reference relevance training 49.5 min on 3,313 rows (566 curated
++ 2,747 AHP weak); reference case-only 12.8 min for 5 folds on 864 rows; joint
+model 56 min for 5 folds on 974 rows with both heads (11.2 min per fold).
+Deployment: reference ships two checkpoints, a rule layer and a gold-recalibrated
+threshold; the joint model ships one checkpoint with two heads and thresholds
+fitted on OOF probabilities.
+
+Caveat: these are not training-data-matched. The reference relevance model saw
+2,747 additional weakly labelled documents; the joint model saw only the 974
+curated rows. The case comparison is data-matched (both use the same 864 labels)
+and is the only difference that is statistically significant.

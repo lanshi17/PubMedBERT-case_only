@@ -3,12 +3,12 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
+from pb_multitask.decisions import DecisionLabels, ShortTextRule, task_decision
 from pb_multitask.metrics import (
     apply_temperature,
     binary_metrics,
     expected_calibration_error,
     fit_temperature,
-    guarded_decision,
     select_threshold,
     threshold_max_f1,
     threshold_target_precision,
@@ -54,10 +54,12 @@ def test_temperature_is_finite_and_monotone() -> None:
     assert expected_calibration_error(y, calibrated) < 0.5
 
 
-def test_guarded_decision_short_text_abstains() -> None:
-    assert guarded_decision(0.9, 100, threshold=0.5, review_margin=0.05) == "case"
-    assert guarded_decision(0.6, 100, threshold=0.5, review_margin=0.05) == "insufficient"
-    assert guarded_decision(0.4, 100, threshold=0.5, review_margin=0.05) == "non-case"
-    assert guarded_decision(0.9, 500, threshold=0.5, review_margin=0.05) == "case"
-    assert guarded_decision(0.48, 500, threshold=0.5, review_margin=0.05) == "insufficient"
-    assert guarded_decision(0.4, 500, threshold=0.5, review_margin=0.05) == "non-case"
+def test_task_decision_short_text_abstains() -> None:
+    labels = DecisionLabels(positive="case", review="insufficient", negative="non-case")
+    short = ShortTextRule(min_tokens=128, short_threshold=0.75)
+    assert task_decision(0.9, 100, threshold=0.5, review_margin=0.05, labels=labels, short_text=short) == "case"
+    assert task_decision(0.6, 100, threshold=0.5, review_margin=0.05, labels=labels, short_text=short) == "insufficient"
+    assert task_decision(0.4, 100, threshold=0.5, review_margin=0.05, labels=labels, short_text=short) == "non-case"
+    assert task_decision(0.9, 500, threshold=0.5, review_margin=0.05, labels=labels) == "case"
+    assert task_decision(0.48, 500, threshold=0.5, review_margin=0.05, labels=labels) == "insufficient"
+    assert task_decision(0.4, 500, threshold=0.5, review_margin=0.05, labels=labels) == "non-case"

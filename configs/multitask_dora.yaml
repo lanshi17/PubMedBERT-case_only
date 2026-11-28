@@ -24,9 +24,14 @@ data:
       class_weight: balanced
       eval_exclude_weak: true
       threshold:
-        policy: target_recall
+        policy: max_f1
+        target_precision: 0.90
         target_recall: 0.95
       review_margin: 0.15
+      decision:
+        positive: relevant
+        review: review
+        negative: irrelevant
     case:
       label_mode: column
       label_column: case
@@ -37,10 +42,10 @@ data:
         policy: max_f1
         target_precision: 0.90
       review_margin: 0.05
-      short_text:
-        min_tokens: 128
-        short_threshold: 0.75
-        review_margin: 0.05
+      decision:
+        positive: case
+        review: insufficient
+        negative: non-case
 
 encoder:
   model_id: NeuML/pubmedbert-base-embeddings
@@ -75,3 +80,21 @@ cv:
   n_folds: 5
   val_frac: 0.12
   seed: 42
+
+# How per-task decisions collapse into `final`. `gate` reproduces the
+# relevance-gated case decision; a new domain can use `join` instead, or add
+# tasks without touching code.
+output:
+  final:
+    mode: gate
+    gate: relevance
+    allow: [relevant]
+    blocked:
+      irrelevant: irrelevant
+      review: review
+    combine:
+      case: relevant_case
+      non-case: relevant_non_case
+      insufficient: relevant_insufficient
+  # Domain-specific post-processing: 'module:function' or 'file.py:function'.
+  postprocess: []

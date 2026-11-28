@@ -84,7 +84,8 @@ artifacts/multitask/
   cv/oof.csv           combined out-of-fold scores
   checkpoint/model.pt  encoder + adapter + heads
   checkpoint/          tokenizer files
-  config.json          model spec, per-task thresholds, temperatures, metrics
+  config.json          model spec, per-task thresholds, temperatures, labels,
+                       final combiner, postprocess refs, metrics
   report.md            human-readable summary
 ```
 
@@ -99,6 +100,12 @@ pb-multitask predict \
   --config artifacts/multitask/config.json \
   --input docs.jsonl \
   --output scores.jsonl
+
+# optional: average the final checkpoint with the fold models
+# (requires a training run with cv.save_fold_models: true)
+pb-multitask predict \
+  --config artifacts/multitask_ensemble/config.json \
+  --input docs.jsonl --output scores.jsonl --ensemble
 ```
 
 Input JSONL rows use `title`, `abstract`, and `text`. Output rows add
@@ -127,16 +134,26 @@ Decision semantics:
 
 | Section | Keys |
 | --- | --- |
-| `data` | `path`, `input_mode`, `primary_task`, `eval_exclude_weak`, `extra_labels`, `tasks` |
-| `data.tasks.<name>` | `label_mode`, `label_column` or `positive_regex`/`negative_regex`, `weight`, `class_weight`, `threshold`, `review_margin`, `short_text` |
+| `data` | `path`, `input_mode`, `primary_task`, `eval_exclude_weak`, `extra_labels`, `group_from_column`, `tasks` |
+| `data.tasks.<name>` | `label_mode`, `label_column` or `positive_regex`/`negative_regex`, `weight`, `class_weight`, `threshold`, `review_margin`, `short_text`, `decision` |
 | `encoder` | `model_id`, `chunk_tokens`, `max_chunks`, `keep_first`, `max_length` |
 | `adapter` | `type` (`dora`/`lora`/`none`), `r`, `alpha`, `dropout`, `target_modules` |
-| `training` | `epochs`, `batch_size`, `grad_accum`, `lr`, `patience`, `monitor`, `amp` |
-| `cv` | `n_folds`, `val_frac`, `seed` |
+| `training` | `epochs`, `batch_size`, `grad_accum`, `lr`, `patience`, `monitor`, `amp`, `final_val_frac` |
+| `cv` | `n_folds`, `val_frac`, `seed`, `save_fold_models` |
+| `output` | `final` (`mode`: `gate`/`join`, `gate`, `allow`, `blocked`, `combine`), `postprocess` |
 
 `training.monitor` is `mean_ap` or `<task>_ap`; early stopping restores the best
 epoch. `data.eval_exclude_weak` drops weak relevance labels from evaluation while
-keeping them available for training.
+keeping them available for training. `data.group_from_column` derives
+`group_id` from another column (for example `year`) so `cv.n_folds` runs a
+grouped split; `cv.save_fold_models` keeps each fold checkpoint for
+`predict --ensemble`; `training.final_val_frac` holds out rows so the final fit
+early-stops instead of training a fixed epoch count.
+
+Every task name, decision label and final combination is configuration: adding a
+task or a specialty domain needs no change to `src/pb_multitask/`. See
+[`docs/EXTENDING.md`](docs/EXTENDING.md) for the seams, and
+`plugins/prenatal_rules.py` for an opt-in domain post-processor.
 
 ## Tests and checks
 
@@ -187,14 +204,54 @@ Out-of-fold at the saved per-task threshold (weak relevance labels excluded):
 
 | Task | OOF AP | OOF F1 | Precision | Recall | Threshold | Temperature |
 | --- | --- | --- | --- | --- | --- | --- |
-| relevance | 0.921 | 0.896 | 0.847 | 0.951 | 0.564 | 0.35 |
+| relevance | 0.921 | 0.899 | 0.854 | 0.948 | 0.589 | 0.35 |
 | case | 0.985 | 0.943 | 0.959 | 0.928 | 0.838 | 0.40 |
 
-Against the separate-model baselines above, the shared encoder costs nothing
-measurable: relevance AP 0.921 vs 0.885 (different split protocol — ours is
-5-fold over the full 974 rows), case AP 0.989 ± 0.005 vs 0.987 ± 0.010 and case
-OOF F1 0.943 vs 0.938.
+Against the separate-model baselines above, measured on the reference project's
+own evaluation sets (both models out-of-sample; ours uses out-of-fold scores):
+
+| Set | Metric | Reference DoRA | Joint model |
+| --- | --- | --- | --- |
+| relevance test (n=177) | AP | 0.885 | 0.891 |
+| relevance test (n=177) | F1 | 0.881 | 0.877 |
+| relevance gold (n=40, human-corrected) | AP | 0.783 | 0.706 |
+| relevance gold (n=40) | F1 | 0.612 | 0.735 |
+| case OOF (n=864) | AP | 0.965 | 0.985 |
+| case OOF (n=864) | F1 | 0.944 | 0.943 |
+
+Relevance is a tie with the reference, not a win or a loss: the gold-set AP gap
+(0.706 vs 0.783) has a paired-bootstrap 95% CI of [−0.148, +0.229] over the 40
+documents, and the AUC gap [−0.256, +0.060]; at each model's own optimum the
+joint model actually scores higher F1 there (0.895 vs 0.703). Case design is the
+one significant difference: joint AP is +0.020 higher, 95% CI [0.008, 0.034], on
+the same 864 out-of-fold rows. Decision agreement: 156/177 (relevance) and
+836/864 (case). Caveat: the reference relevance model trained on 3,313 rows (566
+curated + 2,747 AHP weak), this one on the 974 curated rows, so relevance is not
+data-matched; case is.
 
 Artifacts: `artifacts/multitask/{cv,checkpoint,config.json,report.md}`; exact
 command, timings and the provenance check of the labels are in
 `docs/evidence/EVIDENCE-002.md`.
+
+### Group-aware check
+
+Re-running the same CV with `group_id` taken from the publication year
+(`data.group_from_column: year`, 28 groups, no year shared between train and
+test) leaves the ranking unchanged: relevance AP 0.9274 ± 0.0343 vs
+0.9293 ± 0.0108 and case AP 0.9879 ± 0.0065 vs 0.9889 ± 0.0049. Same-year
+leakage was therefore not inflating the headline numbers on this corpus; what
+changes is variance — the relevance AP spread triples — and per-fold F1 becomes
+unreliable, because the grouped inner validation split is only 36–52 rows.
+Thresholds should be read from out-of-fold scores, not from per-fold validation,
+whenever groups are large.
+
+Reproducibility: three full re-runs (`--seed 42/43/44`) give relevance AP
+0.9311 ± 0.0019 and case AP 0.9881 ± 0.0008, but repeating seed 42 with the
+split fixed moved the relevance fold mean to 0.9252 (−0.0042). Fold-to-fold
+spread (0.0108) dominates; treat AP differences below ~0.01 on this corpus as
+unreadable.
+
+Ensembling the five fold checkpoints is the largest single win found:
+cross-fitted relevance AP 0.915 → 0.937 (+0.022, five times the rerun drift) and
+case AP 0.988 → 0.994. Enable with `cv.save_fold_models: true` at training time
+and `--ensemble` at prediction time.

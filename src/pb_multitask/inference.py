@@ -10,14 +10,46 @@ import torch
 
 from .config import AdapterConfig
 from .data import chunk_document, compose_document_text
-from .metrics import guarded_decision
+from .decisions import DecisionLabels, FinalConfig, ShortTextRule, combine_final, task_decision
 from .modeling import ChunkPoolEncoder, MultiTaskClassifier, apply_adapter
+from .plugins import apply_postprocessors, load_postprocessors
+
+# Artifacts trained before the decision schema landed carry no per-task labels
+# or final spec; these values reproduce that behaviour exactly.
+_LEGACY_TASKS: dict[str, dict[str, Any]] = {
+    "relevance": {
+        "decision": {"positive": "relevant", "review": "review", "negative": "irrelevant"},
+        "review_margin": 0.15,
+    },
+    "case": {
+        "decision": {"positive": "case", "review": "insufficient", "negative": "non-case"},
+        "review_margin": 0.05,
+        "short_text": {"min_tokens": 128, "short_threshold": 0.75},
+    },
+}
+_LEGACY_FINAL: dict[str, Any] = {
+    "mode": "gate",
+    "gate": "relevance",
+    "allow": ["relevant"],
+    "blocked": {"irrelevant": "irrelevant", "review": "review"},
+    "combine": {
+        "case": "relevant_case",
+        "non-case": "relevant_non_case",
+        "insufficient": "relevant_insufficient",
+    },
+}
 
 
 class MultiTaskPredictor:
     """One encoder, one forward pass, relevance and case-design probabilities."""
 
-    def __init__(self, config_path: str | Path, *, device: str | None = None) -> None:
+    def __init__(
+        self,
+        config_path: str | Path,
+        *,
+        device: str | None = None,
+        ensemble: bool = False,
+    ) -> None:
         from transformers import AutoModel, AutoTokenizer
 
         self.config_path = Path(config_path).expanduser().resolve()
@@ -36,17 +68,29 @@ class MultiTaskPredictor:
 
         self.device = torch.device(device or ("cuda" if torch.cuda.is_available() else "cpu"))
         self.tokenizer = AutoTokenizer.from_pretrained(checkpoint.parent)
-        encoder = AutoModel.from_pretrained(
-            encoder_cfg["model_id"],
-            trust_remote_code=bool(encoder_cfg.get("trust_remote_code", False)),
-        )
-        hidden_size = int(encoder.config.hidden_size)
-        chunk_encoder = ChunkPoolEncoder(encoder, hidden_size, keep_first=self.keep_first)
-        chunk_encoder = apply_adapter(chunk_encoder, AdapterConfig(**adapter_cfg))
-        model = MultiTaskClassifier(chunk_encoder, self.task_names)
-        state = torch.load(checkpoint, map_location="cpu", weights_only=True)
-        model.load_state_dict(state["model_state"], strict=True)
-        self.model = model.to(self.device).eval()
+
+        def build(state_path: Path) -> torch.nn.Module:
+            encoder = AutoModel.from_pretrained(
+                encoder_cfg["model_id"],
+                trust_remote_code=bool(encoder_cfg.get("trust_remote_code", False)),
+            )
+            hidden_size = int(encoder.config.hidden_size)
+            chunk_encoder = ChunkPoolEncoder(encoder, hidden_size, keep_first=self.keep_first)
+            chunk_encoder = apply_adapter(chunk_encoder, AdapterConfig(**adapter_cfg))
+            model = MultiTaskClassifier(chunk_encoder, self.task_names)
+            state = torch.load(state_path, map_location="cpu", weights_only=True)
+            model.load_state_dict(state["model_state"], strict=True)
+            return model.to(self.device).eval()
+
+        self.models = [build(checkpoint)]
+        if ensemble:
+            fold_states = sorted((self.config_path.parent / "cv").glob("fold_*/model.pt"))
+            if not fold_states:
+                raise FileNotFoundError(
+                    "ensemble requested but no cv/fold_*/model.pt found; retrain with cv.save_fold_models"
+                )
+            self.models.extend(build(path) for path in fold_states)
+        self.model = self.models[0]
 
         self.thresholds = {
             task: float(self.cfg["thresholds"][task]["value"]) for task in self.task_names
@@ -55,6 +99,48 @@ class MultiTaskPredictor:
             task: float(self.cfg.get("calibration", {}).get(task, {}).get("temperature", 1.0))
             for task in self.task_names
         }
+
+        artifacts_tasks = self.cfg.get("tasks") or {}
+        output_cfg = self.cfg.get("output") or {}
+        self.labels: dict[str, DecisionLabels] = {}
+        self.review_margins: dict[str, float] = {}
+        self.short_text: dict[str, ShortTextRule | None] = {}
+        for task in self.task_names:
+            meta = artifacts_tasks.get(task) or _LEGACY_TASKS.get(task, {})
+            decision = meta.get("decision") or {}
+            self.labels[task] = DecisionLabels(
+                positive=str(decision.get("positive", "positive")),
+                review=str(decision.get("review", "review")),
+                negative=str(decision.get("negative", "negative")),
+            )
+            threshold_meta = self.cfg.get("thresholds", {}).get(task, {})
+            self.review_margins[task] = float(
+                meta.get("review_margin", threshold_meta.get("review_margin", 0.15))
+            )
+            short = meta.get("short_text")
+            if short:
+                self.short_text[task] = ShortTextRule(
+                    min_tokens=int(short.get("min_tokens", 128)),
+                    short_threshold=float(short.get("short_threshold", 0.75)),
+                )
+            elif threshold_meta.get("min_tokens"):
+                self.short_text[task] = ShortTextRule(
+                    min_tokens=int(threshold_meta["min_tokens"]),
+                    short_threshold=float(threshold_meta.get("short_threshold", 0.75)),
+                )
+            else:
+                self.short_text[task] = None
+
+        final_raw = output_cfg.get("final") or _LEGACY_FINAL
+        self.final_spec = FinalConfig(
+            mode=str(final_raw.get("mode", "join")),
+            gate=final_raw.get("gate"),
+            allow=tuple(str(item) for item in (final_raw.get("allow") or ())),
+            blocked={str(k): str(v) for k, v in (final_raw.get("blocked") or {}).items()},
+            combine={str(k): str(v) for k, v in (final_raw.get("combine") or {}).items()},
+            separator=str(final_raw.get("separator", "_")),
+        )
+        self.postprocessors = load_postprocessors(output_cfg.get("postprocess") or [])
 
     def _chunks(self, doc: dict[str, Any]) -> tuple[list[str], int]:
         title = str(doc.get("title") or "")
@@ -94,20 +180,25 @@ class MultiTaskPredictor:
                 torch.tensor([len(doc_chunks) for doc_chunks, _ in chunked], dtype=torch.long),
             ).to(self.device)
             encoded = {key: value.to(self.device) for key, value in encoded.items()}
-            logits = self.model(
-                input_ids=encoded["input_ids"],
-                attention_mask=encoded["attention_mask"],
-                owners=owners,
-                batch_size=len(batch),
-            )
-            probabilities = {
-                task: torch.sigmoid(
-                    torch.logit(torch.softmax(logits[task], dim=-1)[:, 1].clamp(1e-6, 1 - 1e-6))
-                    / self.temperatures[task]
+            totals = {
+                task: torch.zeros(len(batch), device=self.device) for task in self.task_names
+            }
+            for model in self.models:
+                logits = model(
+                    input_ids=encoded["input_ids"],
+                    attention_mask=encoded["attention_mask"],
+                    owners=owners,
+                    batch_size=len(batch),
                 )
-                .detach()
-                .cpu()
-                .numpy()
+                for task in self.task_names:
+                    totals[task] += torch.sigmoid(
+                        torch.logit(
+                            torch.softmax(logits[task], dim=-1)[:, 1].clamp(1e-6, 1 - 1e-6)
+                        )
+                        / self.temperatures[task]
+                    )
+            probabilities = {
+                task: (totals[task] / len(self.models)).detach().cpu().numpy()
                 for task in self.task_names
             }
             for index in range(len(batch)):
@@ -121,48 +212,48 @@ class MultiTaskPredictor:
         return scores
 
     def decide(self, scores: dict[str, float], *, n_tokens: int | None = None) -> dict[str, str]:
-        if "relevance" not in scores or "case" not in scores:
-            raise ValueError("decide requires relevance and case tasks")
-        relevance = scores["relevance"]
-        relevance_threshold = self.thresholds["relevance"]
-        relevance_margin = float(
-            self.cfg.get("thresholds", {}).get("relevance", {}).get("review_margin", 0.15)
-        )
-        if relevance >= relevance_threshold:
-            relevance_decision = "relevant"
-        elif relevance >= relevance_threshold - relevance_margin:
-            relevance_decision = "review"
-        else:
-            relevance_decision = "irrelevant"
-
-        case_cfg = self.cfg.get("thresholds", {}).get("case", {})
-        case_decision = guarded_decision(
-            scores["case"],
-            n_tokens,
-            threshold=self.thresholds["case"],
-            review_margin=float(case_cfg.get("review_margin", 0.05)),
-            min_tokens=int(case_cfg.get("min_tokens", 128)),
-            short_threshold=float(case_cfg.get("short_threshold", 0.75)),
-        )
-        if relevance_decision == "irrelevant":
-            final = "irrelevant"
-        elif relevance_decision == "review":
-            final = "review"
-        else:
-            final = {
-                "case": "relevant_case",
-                "non-case": "relevant_non_case",
-                "insufficient": "relevant_insufficient",
-            }[case_decision]
+        task_decisions = {
+            task: task_decision(
+                scores[task],
+                n_tokens,
+                threshold=self.thresholds[task],
+                review_margin=self.review_margins[task],
+                labels=self.labels[task],
+                short_text=self.short_text[task],
+            )
+            for task in self.task_names
+        }
+        merged = {**task_decisions, "final": combine_final(task_decisions, self.task_names, self.final_spec)}
         return {
-            "relevance_decision": relevance_decision,
-            "case_decision": case_decision,
-            "final": final,
+            "final": merged["final"],
+            **{f"{task}_decision": merged[task] for task in self.task_names},
         }
 
     def predict_docs(self, docs: list[dict[str, Any]]) -> list[dict[str, Any]]:
         scores, lengths = self._score_batch(docs)
         output = []
-        for score, n_tokens in zip(scores, lengths, strict=True):
-            output.append({**score, "n_tokens": n_tokens, **self.decide(score, n_tokens=n_tokens)})
+        for doc, score, n_tokens in zip(docs, scores, lengths, strict=True):
+            task_decisions: dict[str, str] = {
+                task: task_decision(
+                    score[task],
+                    n_tokens,
+                    threshold=self.thresholds[task],
+                    review_margin=self.review_margins[task],
+                    labels=self.labels[task],
+                    short_text=self.short_text[task],
+                )
+                for task in self.task_names
+            }
+            if self.postprocessors:
+                task_decisions = apply_postprocessors(
+                    self.postprocessors, doc, score, task_decisions
+                )
+            output.append(
+                {
+                    **score,
+                    "n_tokens": n_tokens,
+                    "final": combine_final(task_decisions, self.task_names, self.final_spec),
+                    **{f"{task}_decision": task_decisions[task] for task in self.task_names},
+                }
+            )
         return output

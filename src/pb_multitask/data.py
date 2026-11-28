@@ -135,10 +135,20 @@ def prepare_frame(df: pd.DataFrame, cfg: Config) -> pd.DataFrame:
 
     doc_col = _id_column(df, cfg.data.doc_id_column)
     group_col = cfg.data.group_column if cfg.data.group_column in df.columns else None
+    if cfg.data.group_from_column:
+        if cfg.data.group_from_column not in df.columns:
+            raise ConfigError(
+                f"group_from_column {cfg.data.group_from_column!r} is not in the input data"
+            )
+        group_values = df[cfg.data.group_from_column].astype(str)
+    elif group_col:
+        group_values = df[group_col].astype(str)
+    else:
+        group_values = df[doc_col].astype(str)
     out = pd.DataFrame(
         {
             "doc_id": df[doc_col].astype(str),
-            "group_id": df[group_col].astype(str) if group_col else df[doc_col].astype(str),
+            "group_id": group_values,
             "title": df[cfg.data.title_column].fillna("").astype(str)
             if cfg.data.title_column in df.columns
             else "",

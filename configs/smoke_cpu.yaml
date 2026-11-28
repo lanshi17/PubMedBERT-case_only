@@ -20,9 +20,12 @@ data:
       weight: 1.0
       class_weight: balanced
       threshold:
-        policy: target_recall
-        target_recall: 0.95
-      review_margin: 0.15
+        policy: max_f1
+        target_precision: 0.90
+      decision:
+        positive: relevant
+        review: review
+        negative: irrelevant
     case:
       label_mode: column
       label_column: case
@@ -31,6 +34,10 @@ data:
       threshold:
         policy: max_f1
         target_precision: 0.90
+      decision:
+        positive: case
+        review: insufficient
+        negative: non-case
 
 encoder:
   model_id: hf-internal-testing/tiny-random-bert
