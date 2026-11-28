@@ -1,0 +1,106 @@
+# DOMAIN-variant_case — 遗传变异 case 筛选
+
+域：从文献中挑出**报告了具体遗传变异病例**的文档。当前实现是两个头共享编码器：
+
+- `variant` — 文档是否报告“患者/家系 + 具体变异”的病例；
+- `case` — 文档是否 case report / case series。
+
+`relevance`（是否属目标域）暂不实现：现有语料全部是目标域文献，没有非目标池。
+等提供负例池后再加第三个头，并把 `output.final` 从 `join` 切回 `gate`。
+
+- 配置：`configs/domain_variant_case.yaml`（两任务，`final` 用 `join`）
+- 数据：`data/variant_case/`（schema、导入清单见其 README）
+- 金标：`data/variant_case/gold/`（协议、候选清单、冻结评测集）
+- 导入脚本：`scripts/import_benchmark_variant_cases.py`
+
+## 数据来源
+
+来自 `01_ACMG_Lingua/benchmark`：
+
+| 来源 | 行数 | 已给标签 | 用途 |
+| --- | --- | --- | --- |
+| `sync_bundle_full`（Lingua Seeker 导出） | 665 | `case` 由 `B.case_count`、`variant` 由变异字段抽取结果派生 | 主训练集；CJK 原文用英文译文 |
+| `annotation/archive/draft/rett_*` | 47 | `case`（review_notes 设计标签）、`variant=1` | 病例/非病例对照 + 正例 |
+| `data/ground_truth/clinvar_fused/fused_*` | 69 | `variant=1`（含 HGVS/基因/MONDO/ClinVar ID） | 正例 + 以后做实体级评测 |
+| `annotation/rejected/rett_*` | 41 | `variant=0`（无 HGVS 者）、部分留空 | 负例来源 |
+
+全部行 `weak=1`：rett 的标签是 `review_status: draft` / `reviewer: null` 的生成草稿，
+fused 与 Lingua 都是流水线抽取派生，都不是人工金标。Lingua 导出中同一文献重复
+706 次，已按正文 sha1 去重，再与 benchmark 按标题去重。
+
+## 标签定义（v1）
+
+**`variant` = 1** —— 同时满足：
+
+1. 文档描述了至少一名患者/胎儿/家系的临床表现（表型、影像、生化、家族史之一）；
+2. 给出至少一个**具体**变异：HGVS（`c.`/`p.`/`g.`）、基因 + 区带（如 `22q11.2
+   deletion`）、CNV 坐标/长度、重复扩增次数、或线粒体变异位点。
+
+**`variant` = 0** —— 满足任一：
+
+- 只有临床描述，没有变异层级发现；
+- 筛检/验证队列只给汇总检出率（`cohort_aggregate`），个体变异未报告；
+- 方法、软件、数据库、GWAS、人群频率、预测工具（`method_or_db`）；
+- 综述、指南、共识（`review_or_guideline`）；
+- 细胞/动物/功能实验，无患者表型（`no_patient_level`）。
+
+**弃权（空）** —— 只有题录；摘要提到 "variant" 但未指认；文本层读不到图表里的变异。
+
+### 变异类型（待确认）
+
+默认纳入：SNV/indel、CNV、结构变异、重复扩增、线粒体、嵌合。是否纳入体细胞/肿瘤
+变异、良性多态、仅 VUS 无表型，需按域确认后写进本节。
+
+### 边界情形
+
+| 情形 | 判定 |
+| --- | --- |
+| 家系中先证者有变异，其他成员仅携带 | 1（先证者满足） |
+| 复合杂合，两个等位基因分别给出 | 1 |
+| 变异只在补充材料，正文无表型 | 空（不可判） |
+| 队列 3/500 例逐一描述表型与变异 | 1（是病例描述，不是汇总） |
+| 队列只报“检出率 12%” | 0（`cohort_aggregate`） |
+| VUS + 明确表型 | 1，`notes` 标注 `VUS` |
+| 产前样本（羊水/cfDNA）胎儿变异 + 表型 | 1 |
+| 动物模型（如 Mecp2 敲除大鼠） | 0（`no_patient_level`） |
+| 仅家系 segregation，无新病例表型 | 0，除非含先证者表型 |
+
+## 训练与阈值
+
+| 任务 | 阈值策略 | review 带 | 说明 |
+| --- | --- | --- | --- |
+| `case` | `max_f1` | 0.05 | 标签仅 59 条（34/25），指标当基线 |
+| `variant` | `target_recall 0.90` | 0.10 | 筛选用例优先召回；偏精度可改 `max_f1` |
+
+两任务共享编码器与 DoRA；`final` 用 `join`，输出 `case_variant` /
+`non-case_variant` / `case_no_variant` / `non-case_no_variant` 等组合标签。
+
+## 评测口径
+
+- **主指标**：每任务 AP（阈值无关）+ 部署阈值下 P/R/F1；`variant` 另报“在 case
+  阳性文档内的召回”（`scripts/eval_gold.py --condition-on case`）。
+- **实体级（后续）**：fused 的 HGVS/基因抽取是否命中，用 `hgvs_normalize` 规则。
+- **对照**：规则插件开/关（`scripts/eval_postprocess.py --no-postprocess`）。
+- **标注**：Label Studio `http://localhost:8080/projects/9`（170 条候选，盲标）；
+  用 `scripts/upload_gold_candidates.py` 上传、`scripts/export_ls_annotations.py`
+  回收一致结论到 `gold_v1.csv`，分歧进 `gold_v1_conflicts.csv`。
+- **可读分辨率**：同 seed 重跑漂移 ~0.004 AP，折间 SD ~0.011（EVIDENCE-003）；
+  小样本（164 行）上这个分辨率会更大，只报区间。
+
+## 验收条件与当前状态
+
+| 条件 | 状态 |
+| --- | --- |
+| AC-1 schema/标签域/重复 ID 通过 `validate_domain.py` | **通过**（164 行，case 59、variant 156） |
+| AC-2 金标 ≥200 篇、κ≥0.7、与训练集无重叠 | **未完成**：`gold/candidates_v1.csv` 116 条待裁决 |
+| AC-3 5 折 CV 每折三任务均有正负 | 运行中；`relevance` 不存在，`case` 每折仅 ~7 正例 |
+| AC-4 `config.json` 含阈值/温度/指标与 `tasks`/`output` | 训练产出后核对 |
+| AC-5 `eval_gold.py` 的 FN/FP 队列经复核并回写 rubric | 待金标 |
+
+## 待确认
+
+1. 域范围：只做 Rett/MECP2，还是任意基因-疾病（fused 覆盖多基因）。
+2. `rett` 草稿标签是否只作弱标（当前做法），还是人工复核后转正。
+3. 负例扩充：按设计词去 EuropePMC 挖，或复用产前语料的 `case=0` / `relevance=0`。
+4. 多语种：是否换多语种编码器（rett 含 zh/ru/tr/es/ko/ja/fr）。
+5. 是否纳入 fused 的 HGVS 实体级评测。

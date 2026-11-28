@@ -5,10 +5,11 @@ from pathlib import Path
 
 import pandas as pd
 import pytest
-from conftest import FakeTokenizer, tiny_config
+from conftest import FakeTokenizer, make_example, tiny_config
 
 from pb_multitask.config import ConfigError
 from pb_multitask.data import chunk_text, collate_examples, load_documents, prepare_frame
+from pb_multitask.pipeline import dataset_fingerprint
 
 
 def _csv(path: Path) -> Path:
@@ -155,3 +156,10 @@ def test_group_from_column_missing_raises(tmp_path: Path) -> None:
     frame = _frame([{"doc_id": "d1", "title": "a", "relevance": "1", "case": "1"}])
     with pytest.raises(ConfigError):
         prepare_frame(frame, cfg)
+
+
+def test_dataset_fingerprint_tracks_labels() -> None:
+    base = [make_example("d1", relevance=1, case=0)]
+    assert dataset_fingerprint(base) == dataset_fingerprint(list(base))
+    changed = [make_example("d1", relevance=0, case=0)]
+    assert dataset_fingerprint(base) != dataset_fingerprint(changed)

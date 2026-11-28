@@ -1,0 +1,89 @@
+# 金标目录（variant_case）
+
+放置经人工判定、**不参与训练**的评测集。每个版本一个文件，文件内容冻结，改判要出新
+版本（`gold_v2.csv`），并在提交信息里写明改判原因。
+
+## schema
+
+`gold_template.csv` 的列：
+
+| 列 | 必需 | 含义 |
+| --- | --- | --- |
+| `doc_id` | 是 | 与语料表一致 |
+| `case` | 是 | 0/1 —— 是否 case report / case series |
+| `variant` | 是 | 0/1 —— 是否报告具体遗传变异病例；更细的多标签另开列（`variant_snv` 等），不要塞进本列 |
+| `reason_code` | 否 | 判定依据代码，见下表 |
+| `reason_text` | 否 | 一句话依据（可中文） |
+| `reviewer` | 是 | 判定人 |
+| `reviewed_at` | 是 | ISO 8601 日期/时间 |
+| `prior_label` | 否 | 模型/旧标签值，用于对照 |
+| `prior_source` | 否 | 旧标签来源 |
+| `notes` | 否 | 备注（边界情形、争议点） |
+
+`reason_code` 取值（与 `docs/domains/variant_case.md` 的规则对应）：
+
+| code | 含义 |
+| --- | --- |
+| `case_variant` | 病例中给出 HGVS/基因+区带的具体变异 |
+| `case_no_variant` | 有病例描述，但无变异层级发现 |
+| `cohort_aggregate` | 筛检队列，只有汇总检出率，无个体变异 |
+| `method_or_db` | 方法/软件/数据库/GWAS/人群频率类 |
+| `review_or_guideline` | 综述/指南/共识 |
+| `no_patient_level` | 细胞/动物/功能实验，无患者表型 |
+| `metadata_only` | 只有题录，无法判定 |
+
+## 采样
+
+金标不是随机抽样，按模型分数分层，保证能测出精度：
+
+1. 分数 10 等分，每层随机取等量（每层 ≥ 15 篇）。
+2. 全部 `review` 带内文档（阈值 ±margin）。
+3. 历史误判：FN/FP 复核队列全取。
+4. 目标规模：首版 ≥ 200 篇，阳性 ≥ 60、阴性 ≥ 60；低于此规模只报区间，不报点估计。
+
+抽样用固定随机种子，脚本记录的抽样 ID 与分层写入 `gold/README.md` 的版本段落。
+
+## 判定与仲裁
+
+- 双人盲标；不一致进入第三人仲裁，仲裁结论以 `reason_text` 写明。
+- 一致率用 Cohen's κ，版本发布门槛 κ ≥ 0.7；未达标先补 rubric 再重标。
+- 判定只看文档内容，不看模型分数；`prior_label` 仅用于事后归因。
+
+## 防泄漏
+
+- 金标文档**不得**出现在训练集中；若必须用于训练，则整份 `gold_vN.csv` 只做训练，
+  另行冻结一份 `holdout_vN.csv` 做评测。
+- `extra_labels` 可用于把金标结论灌回训练，但此时必须同时冻结 holdout。
+- 每次模型/阈值/规则变更后重新跑评测，旧分数不与新分数混表。
+
+## 标注平台
+
+Label Studio 项目：`http://localhost:8080/projects/9`（"遗传变异病例-判定 v1"），
+170 条候选，盲标（未导入模型预测）。上传：
+
+```bash
+LS_REFRESH_TOKEN=... .venv/bin/python scripts/upload_gold_candidates.py \
+  --candidates data/variant_case/gold/candidates_v1.csv \
+  --data data/variant_case/case_variants.csv \
+  --title "遗传变异病例-判定 v1"
+```
+
+回收（一致则写入 `gold_<name>.csv`，分歧写入 `gold_<name>_conflicts.csv`）：
+
+```bash
+LS_REFRESH_TOKEN=... .venv/bin/python scripts/export_ls_annotations.py \
+  --project 9 --out-dir data/variant_case/gold --name v1
+```
+
+## 评测
+
+```bash
+.venv/bin/python scripts/eval_gold.py \
+  --config artifacts/variant_case/config.json \
+  --data data/variant_case/case_variants.csv \
+  --gold data/variant_case/gold/gold_v1.csv \
+  --output artifacts/variant_case/gold_eval_v1.jsonl
+```
+
+输出：每任务 AP（阈值无关）、已保存阈值下的 P/R/F1、final 标签混淆，以及逐行
+FN/FP 复核队列。`--no-postprocess` 可对照插件开关的影响。

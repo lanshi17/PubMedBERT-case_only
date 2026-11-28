@@ -1,0 +1,82 @@
+{
+  "created_at": "2026-11-28T03:48:39.313937+00:00",
+  "source_root": "/data/yangzs/Projects/01_Platform/01_ACMG_Lingua/benchmark",
+  "rows": 818,
+  "by_source": [
+    [
+      "lingua_profiles",
+      661
+    ],
+    [
+      "clinvar_fused",
+      69
+    ],
+    [
+      "rett_draft",
+      47
+    ],
+    [
+      "rett_rejected",
+      41
+    ]
+  ],
+  "case": [
+    [
+      "1",
+      431
+    ],
+    [
+      "",
+      205
+    ],
+    [
+      "0",
+      182
+    ]
+  ],
+  "variant": [
+    [
+      "0",
+      412
+    ],
+    [
+      "1",
+      292
+    ],
+    [
+      "",
+      114
+    ]
+  ],
+  "relevance": [
+    [
+      "",
+      818
+    ]
+  ],
+  "rows_with_text": 818,
+  "median_text_chars": 31673,
+  "candidates": 170,
+  "source_inventory": {
+    "annotation/archive/draft": {
+      "files": 582,
+      "bytes": 71611167
+    },
+    "data/ground_truth/clinvar_fused": {
+      "files": 226,
+      "bytes": 7650697
+    },
+    "annotation/rejected": {
+      "files": 993,
+      "bytes": 104206682
+    }
+  },
+  "rules": {
+    "rett_case": "review_notes [case_report|case_series]=1, [cohort_study|review|functional_study|other]=0",
+    "rett_variant": "1 when expected.json variants non-empty",
+    "fused_variant": "1 when expected.json clinvar_variants non-empty; case left empty",
+    "rejected_variant": "0 when no HGVS pattern in text, else empty",
+    "rejected_case": "0 when neither HGVS nor patient wording, else empty",
+    "all_rows": "weak=1; relevance left empty (no non-target pool in this corpus)"
+  }
+}

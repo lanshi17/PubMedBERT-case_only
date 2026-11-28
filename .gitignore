@@ -230,3 +230,7 @@ data/*.csv
 *.pt
 *.bin
 *.safetensors
+
+# Domain corpora stay out of git; frozen gold standards are small and tracked.
+data/*/*.csv
+!data/*/gold/*.csv

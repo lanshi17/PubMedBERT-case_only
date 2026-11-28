@@ -62,7 +62,6 @@ unmapped keys fall back to `<gate>_<rest>`.
 
 1. A config for that corpus (new `data.path`, `data.tasks`, thresholds).
 2. Optionally a post-processor plugin:
-
 ```python
 # plugins/cardiology_rules.py
 def apply(record, scores, decisions):
@@ -85,6 +84,14 @@ order.
 
 `plugins/prenatal_rules.py` is a worked example ported from the source screening
 project. It is opt-in: the shipped configs keep `postprocess: []`.
+
+A complete third-task domain skeleton ships as `variant_case`:
+`configs/domain_variant_case.yaml` (relevance + case + variant),
+`data/variant_case/` (dataset schema), `data/variant_case/gold/` (gold protocol
+and template), `docs/domains/variant_case.md` (label rubric), plus
+`scripts/validate_domain.py` and `scripts/eval_gold.py`. Copy that layout for
+the next specialty: entries `data/<domain>/`, `data/<domain>/gold/`,
+`configs/domain_<domain>.yaml`, `docs/domains/<domain>.md`.
 
 ## Artifact contract (`config.json`, schema 2)
 

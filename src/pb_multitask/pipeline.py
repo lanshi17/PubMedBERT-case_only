@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from dataclasses import asdict, replace
 from datetime import datetime, timezone
@@ -24,6 +25,24 @@ from .metrics import (
 from .modeling import build_model, build_tokenizer, resolve_device, trainable_parameters
 from .splits import split_cv, split_train_val
 from .trainer import Trainer
+
+
+def dataset_fingerprint(examples: list[Example]) -> str:
+    """Stable hash of ids and labels; guards fold results against data changes."""
+
+    digest = hashlib.sha1()
+    for example in sorted(examples, key=lambda item: item.doc_id):
+        labels = ",".join(f"{task}={value}" for task, value in sorted(example.labels.items()))
+        digest.update(f"{example.doc_id}|{labels}\n".encode())
+    return digest.hexdigest()[:16]
+
+
+def _file_sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 def _write_json(path: Path, payload: Any) -> None:
@@ -81,6 +100,7 @@ def run_cv(
     splits = split_cv(examples, cfg)
     selected = sorted(set(range(len(splits)))) if folds is None else folds
     cv_dir = cfg.output_dir / "cv"
+    fingerprint = dataset_fingerprint(examples)
     results: list[dict[str, Any]] = []
 
     for fold in selected:
@@ -88,9 +108,12 @@ def run_cv(
             raise ValueError(f"fold {fold} out of range 0..{len(splits) - 1}")
         fold_path = cv_dir / f"fold_{fold}.json"
         if fold_path.exists():
-            print(f"fold {fold}: already done, skipping", flush=True)
-            results.append(json.loads(fold_path.read_text(encoding="utf-8")))
-            continue
+            existing = json.loads(fold_path.read_text(encoding="utf-8"))
+            if existing.get("data_fingerprint") == fingerprint:
+                print(f"fold {fold}: already done, skipping", flush=True)
+                results.append(existing)
+                continue
+            print(f"fold {fold}: dataset changed since this fold, recomputing", flush=True)
 
         train_idx, test_idx = splits[fold]
         inner_train_idx, inner_val_idx = split_train_val(examples, train_idx, cfg)
@@ -145,6 +168,7 @@ def run_cv(
             "n_val": len(val),
             "n_test": len(test),
             "checkpoint": checkpoint_rel,
+            "data_fingerprint": fingerprint,
             "best_epoch": info["best_epoch"],
             "best_monitor": info["best_monitor"],
             "trainable": info["trainable"],
@@ -203,6 +227,9 @@ def train_final(
 ) -> dict[str, Any]:
     if not folds:
         raise SystemExit("run CV folds before final training")
+    stats = {**stats, "fingerprint": dataset_fingerprint(examples)}
+    if cfg.data.path.exists():
+        stats["dataset_sha256"] = _file_sha256(cfg.data.path)
     device = resolve_device(cfg.device)
     tokenizer = build_tokenizer(cfg)
     epochs = int(round(np.median([int(fold["best_epoch"]) for fold in folds])))

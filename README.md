@@ -155,6 +155,22 @@ task or a specialty domain needs no change to `src/pb_multitask/`. See
 [`docs/EXTENDING.md`](docs/EXTENDING.md) for the seams, and
 `plugins/prenatal_rules.py` for an opt-in domain post-processor.
 
+## Domains
+
+A domain is one corpus, one config, and optionally one post-processor. The first
+downstream task beyond case design ships as `variant_case`: does the document
+report a **case with a specific genetic variant**?
+
+- `configs/domain_variant_case.yaml` — three heads (relevance, case, variant)
+- `data/variant_case/` — dataset schema; `data/variant_case/gold/` — gold protocol
+- `docs/domains/variant_case.md` — label rubric, edge cases, acceptance checks
+- `scripts/validate_domain.py` — schema/label/gold checks before training
+- `scripts/eval_gold.py` — AP/P/R/F1 on a frozen gold set plus an FN/FP queue
+
+Corpora stay out of git (`data/*/*.csv`); frozen gold CSVs are tracked
+(`!data/*/gold/*.csv`). New specialty: copy that layout, do not touch
+`src/pb_multitask/`.
+
 ## Tests and checks
 
 ```bash
