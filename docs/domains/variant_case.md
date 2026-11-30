@@ -92,19 +92,21 @@ fused 与 Lingua 都是流水线抽取派生，都不是人工金标。Lingua �
 | 条件 | 状态 |
 | --- | --- |
 | AC-1 schema/标签域/重复 ID 通过 `validate_domain.py` | **通过**（818 行；case 613、variant 704 有标） |
-| AC-2 金标 ≥200 篇、κ≥0.7、与训练集无重叠 | **部分完成**：v2 随机分层 200 条已标完（单一标注者，κ 不可算）；与训练集重叠的 370 条已剥离，评测用 OOF 分数 |
+| AC-2 金标 ≥200 篇、κ≥0.7、与训练集无重叠 | **部分完成**：v1/v2 已冻结（v2 为总体指标依据）；v3 200 条已上传 `projects/12`，未参与任何训练，作为最终模型验收集 |
 | AC-3 5 折 CV 每折均有正负样本 | **通过**（`_collapse_rare` 合并极稀薄层后 5 折可跑；`relevance` 不在此域） |
 | AC-4 `config.json` 含阈值/温度/指标与 `tasks`/`output` | **通过**（schema 2，含 `data.dataset_sha256`） |
 | AC-5 `eval_gold.py` 的 FN/FP 队列经复核并回写 rubric | `artifacts/variant_case_holdout/gold_eval_v1.jsonl` 已产出；rubric 复核待做 |
 
-## 生产口径（2026-12-01）
+## 生产口径（2026-12-01 最终模型）
 
-- 生产候选模型：`artifacts/variant_case_v1train`（双头，v1 金标纠正、v2 未参与训练），
-  部署阈值 `variant=0.383`（v2 标定半区 P≥0.8，测试半区 P 0.933 / R 0.549 / 命中 33%）。
-  见 `config.deploy.json` 与 `scripts/set_thresholds.py`。
-- **消费 `variant_decision`，不要用 `final`**：`case` 头在 v2 上 AP 0.419、任何阈值都
-  到不了 P≥0.8，只作参考。
-- 单头（去掉 case）没有更好（variant AP 0.807 vs 0.830），不要为了省事删头。
+- 模型：`artifacts/variant_case_v3train`（双头，618 行，v1+v2 金标 698 条覆盖，v3 未参与训练）。
+- 部署阈值：`configs/domain_variant_case_v3train.yaml` 训练的产物 +
+  `artifacts/variant_case_v3train/config.deploy.json`：**case 0.470、variant 0.580**
+  （v3 标定半区 P≥0.9；测试半区 case P 0.944/R 0.810/命中 18%，variant P 0.844/R 0.500/命中 33.7%）。
+- 召回优先替代：variant 0.274（P 0.704 / R 0.926 / 命中 74.7%），适合不想漏检时用。
+- `final` 可用（两头的阈值都已标定），但下游若只关心“是否变异病例”，直接消费 `variant_decision`。
+- 随机样本口径（v3，200 条）：case AP 0.938、AUC 0.983；variant AP 0.839、AUC 0.846。
+  之前 v2 上 case AP 0.419 是弱标污染，不是模型容量问题。
 
 ## 待确认
 

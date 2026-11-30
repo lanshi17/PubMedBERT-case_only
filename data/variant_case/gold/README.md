@@ -153,6 +153,56 @@ LS_REFRESH_TOKEN=... .venv/bin/python scripts/export_ls_annotations.py \
   --project 10 --out-dir data/variant_case/gold --name v2
 ```
 
+## 第三轮：最终模型的验收集（v3）
+
+目的：给“v1+v2 训练的最终模型”一份从未参与任何训练/选参的验收集。
+
+- 抽样池：818 行中双标签、且不属于 v1/v2 的 **354** 行。
+- 抽样：按 (case, variant) 分层、层内简单随机，seed 23；分配 {'1|0': 86, '1|1': 61, '0|0': 42, '0|1': 11}。
+- 规模：200 条（case 阳性 147、variant 阳性 72），
+  来源 {'lingua_profiles': 176, 'rett_draft': 24}。
+- 平台：Label Studio 项目 **12**（"遗传变异病例-判定 v3（随机分层 200）"），
+  `http://localhost:8080/projects/12`，盲标、无预测。
+- 候选：`candidates_v3.csv`；参数与池子哈希：`sampling_v3.json`。
+
+```bash
+.venv/bin/python scripts/sample_gold_round.py \
+  --data data/variant_case/case_variants.csv \
+  --out data/variant_case/gold/candidates_v3.csv \
+  --manifest data/variant_case/gold/sampling_v3.json \
+  --exclude data/variant_case/gold/gold_v1.csv \
+  --exclude data/variant_case/gold/gold_v2.csv --n 200 --seed 23 --name v3
+
+LS_REFRESH_TOKEN=... .venv/bin/python scripts/upload_gold_candidates.py \
+  --candidates data/variant_case/gold/candidates_v3.csv \
+  --data data/variant_case/case_variants.csv \
+  --title "遗传变异病例-判定 v3（随机分层 200）"
+```
+
+配套训练输入已就绪（v3 不参与训练）：
+
+- `data/variant_case/gold/gold_v12_labels.csv`（698 条 v1+v2 金标覆盖）
+- `data/variant_case/case_variants_v3train.csv`（618 行）
+- `configs/domain_variant_case_v3train.yaml` → `artifacts/variant_case_v3train`
+
+标完后：`export_ls_annotations.py --project 12 --name v3`，再
+`eval_gold.py --config artifacts/variant_case_v3train/config.json --gold gold_v3.csv`。
+
+### v3 结果（2026-12-01，已冻结）
+
+200/200 标完，无冲突。
+
+| 任务 | 标注数 | 阳性 | 弃权 | 与弱标一致率 |
+| --- | --- | --- | --- | --- |
+| case | 200 | 41 | 0 | 0.410 |
+| variant | 190 | 107 | 10 | 0.721 |
+
+与 v2 一致（case 0.445 / variant 0.702），说明弱标 `case` 的定义问题不是单轮偶然。
+
+用 v1+v2 训练、v3 验收的最终模型（见 EVIDENCE-004）：case AP 0.938 / AUC 0.983，
+variant AP 0.839 / AUC 0.846；标定后半区 case P 0.944 / R 0.810（阈值 0.470），
+variant P 0.844 / R 0.500（阈值 0.580）。
+
 ## 评测
 
 ```bash

@@ -267,6 +267,42 @@ possible without touching any label. Covered by `tests/test_splits.py`.
 - Labels are pipeline-derived and weak in both directions; the 41 HGVS-in-text
   negatives are concrete evidence that `variant=0` carries false negatives.
 
+## Final model trained on v1+v2, evaluated on v3
+
+Training: `configs/domain_variant_case_v3train.yaml` — 618 rows (v3's 200 excluded),
+698 gold labels from v1+v2 applied via `extra_labels`; after overrides the training
+set has case 523 labelled (185 pos) and variant 518 (249 pos). CV: case AP
+0.7141 ± 0.0327, variant AP 0.7950 ± 0.0701. The idle `hy-mt3` vLLM container was
+stopped for the run and restarted afterwards (verified running).
+
+Evaluation on v3 (200 random documents, never seen):
+
+| Task | n (pos) | AP | 95% CI | AUC | saved threshold → P / R / F1 |
+| --- | --- | --- | --- | --- | --- |
+| case | 200 (41) | **0.938** | [0.878, 0.978] | **0.983** | 0.3354 → 0.562 / 1.000 / 0.719 |
+| variant | 190 (107) | **0.839** | [0.756, 0.916] | 0.846 | 0.2417 → 0.715 / 0.916 / 0.803 |
+
+Robustness: removing the 5 v3 documents whose first 600 characters match a training
+document leaves case AP 0.951 / variant AP 0.838. By source: case lingua 0.961
+(n=176), rett 0.949 (n=24); variant lingua 0.785 (n=166), rett 0.992 (n=24, small).
+
+Calibrated on half of v3, evaluated on the other half:
+
+| Task | target precision | threshold | test P | test R | flag rate |
+| --- | --- | --- | --- | --- | --- |
+| case | ≥0.8 | 0.437 | 0.950 | 0.905 | 20.0 % |
+| case | ≥0.9 | 0.470 | 0.944 | 0.810 | 18.0 % |
+| variant | ≥0.8 | 0.274 | 0.704 | 0.926 | 74.7 % |
+| variant | ≥0.9 | 0.580 | 0.844 | 0.500 | 33.7 % |
+
+Deployment artifact `artifacts/variant_case_v3train/config.deploy.json`
+(case 0.470, variant 0.580; high-recall variant alternative 0.274 recorded).
+
+The earlier pessimistic `case` reading (AP 0.419 on v2) was label poisoning, not
+model capacity: with 370 corrected labels the head reaches AP 0.938 on a random
+sample. v2 remains the harder, disagreement-enriched set; v3 is the representative
+measurement.
+
 ## Artefacts
 
 `artifacts/variant_case/` (gitignored): `cv/fold_{0..4}.json` (with

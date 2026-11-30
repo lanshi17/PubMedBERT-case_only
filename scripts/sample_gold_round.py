@@ -8,8 +8,8 @@
         --exclude data/variant_case/gold/gold_v1.csv \
         --n 200 --seed 7 --name v2
 
-Rows must carry both task labels (case and variant); ids in ``--exclude`` (the
-previous gold round) are dropped first. Allocation across (case, variant) cells
+Rows must carry both task labels (case and variant); ids in ``--exclude`` (any
+previous gold round, repeatable) are dropped first. Allocation across (case, variant) cells
 is proportional to the pool, using largest-remainder rounding, so the round
 mirrors the corpus mix instead of the disagreement-enriched v1 sample.
 """
@@ -57,7 +57,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--data", required=True)
     parser.add_argument("--out", required=True)
     parser.add_argument("--manifest", required=True)
-    parser.add_argument("--exclude", default=None)
+    parser.add_argument("--exclude", action="append", default=[], help="CSV with doc_id; repeatable")
     parser.add_argument("--n", type=int, default=200)
     parser.add_argument("--seed", type=int, default=7)
     parser.add_argument("--name", default="v2")
@@ -65,8 +65,8 @@ def main(argv: list[str] | None = None) -> int:
 
     data = pd.read_csv(args.data, dtype=str, keep_default_na=False)
     excluded: set[str] = set()
-    if args.exclude:
-        excluded = set(pd.read_csv(args.exclude, dtype=str)["doc_id"])
+    for path in args.exclude:
+        excluded |= set(pd.read_csv(path, dtype=str)["doc_id"])
 
     pool = data[(data["case"] != "") & (data["variant"] != "")].copy()
     pool = pool[~pool["doc_id"].isin(excluded)]
