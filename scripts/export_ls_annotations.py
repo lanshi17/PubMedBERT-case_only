@@ -123,19 +123,58 @@ def consensus(rows: list[dict[str, str]]) -> tuple[dict[str, str] | None, list[d
     return labels, []
 
 
+def _load_from_db(db_path: Path, project_id: int) -> list[dict[str, Any]]:
+    """Label Studio export shape from a read-only sqlite snapshot."""
+
+    import sqlite3
+
+    connection = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+    try:
+        rows = connection.execute(
+            """
+            select t.data, tc.result, tc.completed_by_id, tc.created_at
+            from task t join task_completion tc on tc.task_id = t.id
+            where t.project_id = ?
+            order by t.id
+            """,
+            (project_id,),
+        ).fetchall()
+    finally:
+        connection.close()
+    tasks: list[dict[str, Any]] = []
+    for data, result, completed_by, created_at in rows:
+        tasks.append(
+            {
+                "data": json.loads(data),
+                "annotations": [
+                    {
+                        "result": json.loads(result),
+                        "completed_by": completed_by,
+                        "created_at": created_at,
+                    }
+                ],
+            }
+        )
+    return tasks
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--api", default="http://localhost:8080")
     parser.add_argument("--project", required=True, type=int)
     parser.add_argument("--out-dir", required=True)
+    parser.add_argument("--db", default=None, help="read a sqlite snapshot instead of the API")
     parser.add_argument("--name", default="v1")
     args = parser.parse_args(argv)
 
-    token = _access_token(args.api)
-    payload = _request(
-        args.api, f"/api/projects/{args.project}/export?exportType=JSON", token=token
-    )
-    tasks = json.loads(payload)
+    if args.db:
+        tasks = _load_from_db(Path(args.db), args.project)
+    else:
+        token = _access_token(args.api)
+        payload = _request(
+            args.api, f"/api/projects/{args.project}/export?exportType=JSON", token=token
+        )
+        tasks = json.loads(payload)
     out_dir = Path(args.out_dir).expanduser()
     out_dir.mkdir(parents=True, exist_ok=True)
 

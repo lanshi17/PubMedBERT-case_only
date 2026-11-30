@@ -17,7 +17,8 @@
 | 文本 | markdown 全文；中位约 40k 字符；CJK 原文用 `translated_text` 英文译文 |
 | `weak` | 全部 1（来源是流水线/模型草稿，不是人工金标） |
 | 金标候选 | `gold/candidates_v1.csv`，170 条待人工裁决 |
-| 标注平台 | Label Studio `http://localhost:8080/projects/9`（任务已导入，盲标，无预测） |
+| 标注平台 | Label Studio `http://localhost:8080/projects/9`（170/170 已标完，`gold_v1.csv` 已冻结） |
+| 金标回灌 | `configs/domain_variant_case.yaml` 的 `data.extra_labels` 指向 `gold/gold_v1_labels.csv`（317 条覆盖弱标） |
 
 导入清单：`IMPORT.json`（来源目录、文件数/字节、标签分布、推导规则）。
 
@@ -80,25 +81,34 @@ data/variant_case/
 
 导入只读源目录、只写这三个文件；不复制 PDF/图片，不联网。
 
-## 首轮基线（2026-11-28）
+## 基线
 
-`python -m pb_multitask.cli train --config configs/domain_variant_case.yaml --device cuda`，
-5 折 + 最终模型，2,679 s（818 行中 704 行有标签）：
+**当前模型（金标回灌，2026-11-30）**：`extra_labels` 覆盖 170 条金标后重训，
+2,744 s，724 行：
 
 | 任务 | 折 AP | 折 F1 | OOF AP | OOF P/R/F1 | 阈值 | 温度 |
 | --- | --- | --- | --- | --- | --- | --- |
-| case | 0.854 ± 0.024 | 0.832 ± 0.014 | 0.836 | 0.760 / 0.935 / 0.839 | 0.684 | 0.40 |
-| variant | 0.745 ± 0.012 | 0.666 ± 0.014 | 0.704 | 0.506 / 0.901 / 0.648 | 0.235 | 0.25 |
+| case | 0.797 ± 0.058 | 0.789 ± 0.022 | 0.779 | 0.704 / 0.897 / 0.789 | 0.607 | 0.25 |
+| variant | 0.757 ± 0.029 | 0.678 ± 0.030 | 0.706 | 0.467 / 0.912 / 0.618 | 0.187 | 0.35 |
 
-`variant` 在 recall-first 阈值下精度只有 0.506——这是筛选基线，不是可部署精度。
-数据集 sha256、每折指标与规则见 `docs/evidence/EVIDENCE-004.md`。
+对照：纯弱标模型（818 行）case 0.854 ± 0.024、variant 0.745 ± 0.012；case 下降
+是因为 170 条分歧金标纠正了原来的错标。
+
+**干净评测（金标未参与训练）**：`configs/domain_variant_case_holdout.yaml` +
+`case_variants_nogold.csv`（648 行），在 170 条金标上 case AP 0.210、variant
+AP 0.510。该金标是“分歧富集”候选集，不是随机样本，只用于错误分析与排序参考，
+不能当总体 AP。
+
+数据集 sha256、每折指标、规则与噪声分析见 `docs/evidence/EVIDENCE-004.md`。
 
 ## 已知缺口
 
 - 标签全部是弱标：`lingua_profiles` 来自抽取结果（有证据但字段未命中即记 0），
   benchmark 来自草稿/流水线。抽样核对显示：`variant=0` 但正文含 HGVS 的有
   41/413（漏抽取），`case=1` 但标题是 cohort/review 的有 49/431（边界判定分歧）。
-- `clinvar_fused` 的 `case` 仍未判定（69 条进入候选队列）。
+- `clinvar_fused` 的 `case` 已由 v1 金标判定（69 条）。
+- 金标是“分歧富集”的候选集（170 条），不是随机样本；用它测总体 AP 会失真，
+  见 `docs/evidence/EVIDENCE-004.md` 的口径说明。
 - 没有人工文档级金标；`weak=1` 覆盖全部行，训练出来的阈值与指标只能当基线。
 - 多语种：`rett` 原文含 zh/ru/tr/es/ko/ja/fr，但当前编码器是英文 PubMedBERT，
   这些行按原文进训练/推理，语言鲁棒性未验证。

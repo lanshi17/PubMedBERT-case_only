@@ -74,6 +74,93 @@ holds the same 170 tasks, blind (no predictions), two single-choice questions
 Both were smoke-tested: upload created the project and imported 170 tasks;
 export on an empty project exits cleanly without writing.
 
+## Gold round 1 (2026-11-29)
+
+Label Studio project 9: **170/170 tasks annotated**, one annotator (user id 1), no
+conflicts, `data/variant_case/gold/gold_v1.csv` frozen.
+
+| Task | labelled | positive | abstain |
+| --- | --- | --- | --- |
+| case | 168 | 29 | 2 |
+| variant | 149 | 73 | 21 |
+
+Agreement with the weak labels on the same rows (candidates are enriched for
+disagreements, so these are not corpus-wide noise rates):
+
+| Task | both labelled | agreement | weak 1 → gold 0 | weak 0 → gold 1 |
+| --- | --- | --- | --- | --- |
+| case | 58 | 0.655 | 18 | 2 |
+| variant | 135 | 0.859 | 15 | 4 |
+
+Export note: the supplied refresh token was blacklisted by Label Studio
+(rotation), so annotations were read from a sqlite snapshot:
+`docker cp labelstudio:/label-studio/data/label_studio.sqlite3 /tmp/ls.sqlite3`
+then `scripts/export_ls_annotations.py --db ... --project 9`.
+
+Because all 170 gold rows had been used as weak training labels, the shipped
+`artifacts/variant_case` model is contaminated on them. A clean measurement is
+trained on `data/variant_case/case_variants_nogold.csv` (648 rows, gold removed)
+with `configs/domain_variant_case_holdout.yaml` → `artifacts/variant_case_holdout`.
+
+## Gold evaluation (clean model, gold never trained on)
+
+Model: `configs/domain_variant_case_holdout.yaml` on `case_variants_nogold.csv`
+(648 rows, the 170 gold docs removed), 5 folds + final, 2,524 s. CV: case AP
+0.8528 ± 0.0449, variant AP 0.7442 ± 0.0208 (thresholds 0.6415 / 0.1672).
+
+Scored on `gold_v1.csv` (foreground: the candidate set is enriched for
+weak-label disagreements, not a random sample):
+
+| Task | gold n (pos) | AP | AUC | P / R / F1 at saved threshold |
+| --- | --- | --- | --- | --- |
+| case | 168 (29) | 0.210 [0.15, 0.31] | 0.635 [0.55, 0.72] | 0.212 / 1.000 / 0.349 |
+| variant | 149 (73) | 0.510 [0.42, 0.62] | 0.583 [0.48, 0.68] | 0.618 / 0.863 / 0.720 |
+
+Brackets are 2,000-sample document bootstraps. For contrast, the same rows scored
+by the model that *did* train on them (weak labels): case AP 0.188 [0.13, 0.29],
+variant AP 0.830 [0.75, 0.90].
+
+Reading:
+
+- `case`: in-sample and out-of-sample AP are equally poor (0.19 / 0.21), so this
+  is not a generalisation gap — the weak `case` labels are wrong on exactly this
+  slice (agreement 0.655). The head currently reproduces weak labels; it has no
+  independent case signal here.
+- `variant`: large gap (in-sample 0.83 vs clean 0.51). The model memorises weak
+  labels and falls close to chance on the disagreement-enriched slice (AUC CI
+  includes 0.5).
+- Both CIs are wide (29 and 73 positives). This 170-row set answers "where are
+  the errors", not "what is the population AP"; a random-stratified gold of
+  ≥300 rows is required for the latter.
+- Prevalence differs sharply from CV (case 17 % vs 73 %, variant 49 % vs 36 %),
+  which is why the saved thresholds behave badly here.
+
+## Gold as training labels
+
+`data/variant_case/gold/gold_v1_labels.csv` (317 labels) is wired into
+`configs/domain_variant_case.yaml` via `data.extra_labels`, which overrides the
+weak labels for those rows. Retrained (2,744 s, 724 rows, 5 folds + final):
+
+| Task | Fold AP | Fold F1 | OOF AP | OOF P / R / F1 | Threshold | Temperature |
+| --- | --- | --- | --- | --- | --- | --- |
+| case | 0.7965 ± 0.0581 | 0.7894 ± 0.0222 | 0.7788 | 0.704 / 0.897 / 0.789 | 0.6071 | 0.25 |
+| variant | 0.7569 ± 0.0294 | 0.6776 ± 0.0302 | 0.7058 | 0.467 / 0.912 / 0.618 | 0.1866 | 0.35 |
+
+Compared with the weak-label model (case 0.8539 ± 0.0244, variant 0.7451 ±
+0.0119): `case` AP drops 0.057 because 170 adversarial labels were corrected
+(the old score was flattered by wrong labels), `variant` gains +0.012. These CV
+numbers include the corrected rows, so they are not comparable with the gold
+evaluation above.
+
+## Pipeline fix found by the gold retrain
+
+Adding the 317 gold labels left exactly one row without a primary (`case`) label.
+`build_strata` gave every stratum its own code, so a singleton class made
+stratified CV impossible ("not enough examples per class ... counts={0: 286,
+1: 437, -1: 1}"). `src/pb_multitask/splits.py` now collapses strata smaller than
+`cv.n_folds` into the largest stratum (`_collapse_rare`), which keeps the split
+possible without touching any label. Covered by `tests/test_splits.py`.
+
 ## Reading
 
 - `case` is usable now (AP 0.854 ± 0.024, F1 0.832) — the Lingua evidence labels

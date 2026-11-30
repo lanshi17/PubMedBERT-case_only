@@ -91,11 +91,11 @@ fused 与 Lingua 都是流水线抽取派生，都不是人工金标。Lingua �
 
 | 条件 | 状态 |
 | --- | --- |
-| AC-1 schema/标签域/重复 ID 通过 `validate_domain.py` | **通过**（164 行，case 59、variant 156） |
-| AC-2 金标 ≥200 篇、κ≥0.7、与训练集无重叠 | **未完成**：`gold/candidates_v1.csv` 116 条待裁决 |
-| AC-3 5 折 CV 每折三任务均有正负 | 运行中；`relevance` 不存在，`case` 每折仅 ~7 正例 |
-| AC-4 `config.json` 含阈值/温度/指标与 `tasks`/`output` | 训练产出后核对 |
-| AC-5 `eval_gold.py` 的 FN/FP 队列经复核并回写 rubric | 待金标 |
+| AC-1 schema/标签域/重复 ID 通过 `validate_domain.py` | **通过**（818 行；case 613、variant 704 有标） |
+| AC-2 金标 ≥200 篇、κ≥0.7、与训练集无重叠 | **部分完成**：`gold_v1.csv` 170 条已冻结（单一标注者，κ 不可算）；与训练集重叠的 170 条已剥离为 `case_variants_nogold.csv` 用于干净评测 |
+| AC-3 5 折 CV 每折均有正负样本 | **通过**（`_collapse_rare` 合并极稀薄层后 5 折可跑；`relevance` 不在此域） |
+| AC-4 `config.json` 含阈值/温度/指标与 `tasks`/`output` | **通过**（schema 2，含 `data.dataset_sha256`） |
+| AC-5 `eval_gold.py` 的 FN/FP 队列经复核并回写 rubric | `artifacts/variant_case_holdout/gold_eval_v1.jsonl` 已产出；rubric 复核待做 |
 
 ## 待确认
 

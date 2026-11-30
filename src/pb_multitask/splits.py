@@ -26,6 +26,25 @@ def _primary_labels(examples: list[Example], task: str) -> np.ndarray:
     )
 
 
+def _collapse_rare(codes: np.ndarray, n_folds: int) -> np.ndarray:
+    """Merge strata smaller than ``n_folds`` into the largest usable stratum.
+
+    Stratified k-fold needs every class to appear in every fold; singleton cells
+    (for example one document with a missing primary label) would otherwise make
+    the whole split impossible.
+    """
+
+    counts = Counter(codes.tolist())
+    if not counts:
+        return codes
+    fallback = max(counts, key=lambda code: counts[code])
+    collapsed = codes.copy()
+    for code, count in counts.items():
+        if code != fallback and count < n_folds:
+            collapsed[collapsed == code] = fallback
+    return collapsed
+
+
 def build_strata(examples: list[Example], cfg: Config) -> np.ndarray:
     """Composite strata when every cell is populated; otherwise the primary task.
 
@@ -42,14 +61,14 @@ def build_strata(examples: list[Example], cfg: Config) -> np.ndarray:
             value = example.labels.get(task)
             code += (value + 1 if value is not None else 0) * (3**index)
         codes.append(code)
-    composite = np.asarray(codes, dtype=int)
+    composite = _collapse_rare(np.asarray(codes, dtype=int), cfg.cv.n_folds)
     counts = Counter(composite.tolist())
-    if counts and min(counts.values()) >= cfg.cv.n_folds:
+    if counts and len(counts) >= 2 and min(counts.values()) >= cfg.cv.n_folds:
         return composite
 
-    primary = _primary_labels(examples, cfg.primary_task)
+    primary = _collapse_rare(_primary_labels(examples, cfg.primary_task), cfg.cv.n_folds)
     primary_counts = Counter(primary.tolist())
-    if primary_counts and min(primary_counts.values()) >= cfg.cv.n_folds:
+    if primary_counts and len(primary_counts) >= 2 and min(primary_counts.values()) >= cfg.cv.n_folds:
         return primary
     raise ValueError(
         "not enough examples per class for stratified cross-validation; "

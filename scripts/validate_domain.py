@@ -109,14 +109,15 @@ def validate_gold(
         if task not in frame.columns:
             continue
         values = frame[task].astype(str).str.strip()
-        bad = values[~values.isin({"0", "1", "0.0", "1.0"})]
+        bad = values[~values.isin({"", "0", "1", "0.0", "1.0"})]
         if not bad.empty:
-            errors.append(f"gold: {task} must be 0/1 (found {bad.unique()[:3]})")
+            errors.append(f"gold: {task} must be 0/1 or empty (found {bad.unique()[:3]})")
         valid = values.isin({"0", "1", "0.0", "1.0"})
         numeric = pd.to_numeric(values.where(valid), errors="coerce")
         summary["tasks"][task] = {
             "n": int(numeric.notna().sum()),
             "positive": int(numeric.fillna(0).sum()),
+            "abstain": int((values == "").sum()),
         }
     if summary["rows"] < 50:
         warnings.append(f"gold: only {summary['rows']} rows; report intervals, not point estimates")

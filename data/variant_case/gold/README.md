@@ -75,6 +75,30 @@ LS_REFRESH_TOKEN=... .venv/bin/python scripts/export_ls_annotations.py \
   --project 9 --out-dir data/variant_case/gold --name v1
 ```
 
+## 已完成的标注轮次
+
+**v1（2026-11-29）**：170/170 条全部标完，单一标注者（Label Studio user id 1），无分歧，
+`gold_v1.csv` 已冻结：
+
+| 任务 | 标注数 | 阳性 | 弃权 |
+| --- | --- | --- | --- |
+| case | 168 | 29 | 2 |
+| variant | 149 | 73 | 21 |
+
+与弱标对比（同一批、双方都有标签的子集）：case 一致率 0.655（弱标 1→金标 0 有 18 条），
+variant 一致率 0.859（弱标 1→金标 0 有 15 条）。这是候选集（偏向边界与分歧），不是语料
+整体噪声率。
+
+导出时发现 refresh token 已被 Label Studio 拉黑（rotation/blacklist），改用数据库快照：
+
+```bash
+docker cp labelstudio:/label-studio/data/label_studio.sqlite3 /tmp/ls.sqlite3
+.venv/bin/python scripts/export_ls_annotations.py --db /tmp/ls.sqlite3 \
+  --project 9 --out-dir data/variant_case/gold --name v1
+```
+
+API 路径仍保留（`--project 9`，需要新的 `LS_TOKEN`/`LS_REFRESH_TOKEN`）。
+
 ## 评测
 
 ```bash
