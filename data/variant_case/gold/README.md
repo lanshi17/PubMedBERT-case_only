@@ -99,6 +99,60 @@ docker cp labelstudio:/label-studio/data/label_studio.sqlite3 /tmp/ls.sqlite3
 
 API 路径仍保留（`--project 9`，需要新的 `LS_TOKEN`/`LS_REFRESH_TOKEN`）。
 
+## 第二轮：随机分层金标（v2）
+
+目的：给出**总体精度**估计。v1 是“分歧富集”候选集，只能做错误分析。
+
+- 抽样池：818 行中有 case+variant 双标签、且不属于 v1 的 **554** 行
+  （lingua 507、rett 47）。
+- 抽样：按 (case, variant) 分层、层内简单随机，seed 7；分配按比例 +
+  最大余数法，整份清单见 `sampling_v2.json`。
+- 规模：200 条（case 阳性 147、variant 阳性 72），
+  分层 {'1|0': 87, '1|1': 60, '0|0': 41, '0|1': 12}，来源 {'lingua_profiles': 186, 'rett_draft': 14}。
+- 平台：Label Studio 项目 **10**（"遗传变异病例-判定 v2（随机分层 200）"），
+  `http://localhost:8080/projects/10`，盲标、无预测。
+- 候选文件：`candidates_v2.csv`；回收后写 `gold_v2.csv` / `annotations_v2.csv`。
+- **状态（2026-12-01）**：200/200 已标完，无冲突，`gold_v2.csv` 已冻结。
+
+### v2 结果
+
+| 任务 | 标注数 | 阳性 | 弃权 |
+| --- | --- | --- | --- |
+| case | 200 | 42 | 0 |
+| variant | 181 | 101 | 19 |
+
+与弱标对比（同一批）：
+
+| 任务 | 一致率 | 弱标 1 → 金标 0 | 弱标 0 → 金标 1 |
+| --- | --- | --- | --- |
+| case | **0.445** | 108 | 3 |
+| variant | 0.702 | 9 | 45 |
+
+`case` 的一致率说明一个定义问题：`B.case_count` 抽取的是“文中出现了病例数”，
+队列研究也会命中，所以弱标 `case=1` 并不等于 case report/series。147 个弱标阳性里
+只有 39 个是金标阳性（26%）。这个头的弱标必须重做（用设计分类而非 case_count），
+或者直接去掉。
+
+`variant` 的主要错误方向相反：116 个弱标阴性里 45 个金标为阳性——抽取漏掉了
+变异报告，训练集的阳性率被低估。
+
+```bash
+.venv/bin/python scripts/sample_gold_round.py \
+  --data data/variant_case/case_variants.csv \
+  --out data/variant_case/gold/candidates_v2.csv \
+  --manifest data/variant_case/gold/sampling_v2.json \
+  --exclude data/variant_case/gold/gold_v1.csv --n 200 --seed 7 --name v2
+
+LS_REFRESH_TOKEN=... .venv/bin/python scripts/upload_gold_candidates.py \
+  --candidates data/variant_case/gold/candidates_v2.csv \
+  --data data/variant_case/case_variants.csv \
+  --title "遗传变异病例-判定 v2（随机分层 200）"
+
+# 标完后回收（--name v2），再在干净 holdout 模型上评测
+LS_REFRESH_TOKEN=... .venv/bin/python scripts/export_ls_annotations.py \
+  --project 10 --out-dir data/variant_case/gold --name v2
+```
+
 ## 评测
 
 ```bash

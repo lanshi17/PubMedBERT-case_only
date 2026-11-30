@@ -135,6 +135,100 @@ Reading:
 - Prevalence differs sharply from CV (case 17 % vs 73 %, variant 49 % vs 36 %),
   which is why the saved thresholds behave badly here.
 
+## Gold round 2 — representative sample (2026-12-01)
+
+200 random, label-stratified documents (pool 554, v1 excluded; seed 7), 200/200
+annotated, no conflicts. Prevalence differs sharply from the weak labels:
+
+| Task | gold positive | weak positive | agreement | weak 1→0 | weak 0→1 |
+| --- | --- | --- | --- | --- | --- |
+| case | 42/200 (21 %) | 147/200 (74 %) | **0.445** | 108 | 3 |
+| variant | 101/181 (56 %) | 81/181 (45 %) | 0.702 | 9 | 45 |
+
+The `case` weak label is `B.case_count` found, which fires for cohort studies
+too — it does not mean case report/series. Three quarters of its positives are
+wrong on a random sample.
+
+Scores for these documents are the out-of-fold predictions of the model that
+never trained on v1 (`artifacts/variant_case_holdout/cv/oof.csv`), so each
+document was scored by a fold model that did not see it:
+
+| Task | n (pos) | prevalence | AP | AUC |
+| --- | --- | --- | --- | --- |
+| case | 200 (42) | 21 % | **0.290** | 0.569 |
+| variant | 181 (101) | 56 % | **0.781** | 0.692 |
+
+Operating points on this representative sample:
+
+| Operating point | case | variant | case & variant (min score) |
+| --- | --- | --- | --- |
+| saved threshold | P 0.286 / R 0.190 / flag 14 % | P 0.558 / R 1.000 / flag 100 % | — |
+| precision ≥ 0.7 | unreachable (R 0.024, flag 0.5 %) | R 0.644, flag 51 % | R 0.500, flag 15 % |
+| precision ≥ 0.8 | unreachable | R 0.446, flag 31 % | R 0.105, flag 2.8 % |
+| precision ≥ 0.9 | unreachable | R 0.396, flag 24 % | R 0.079, flag 1.7 % |
+
+The saved `variant` threshold (0.167) flags every document because it was fitted
+on a 36 % weak-label prevalence with a 90 % recall target; on the true 56 %
+prevalence it is useless. Thresholds must be re-fitted on this sample.
+
+## Threshold calibration and the HGVS signal (v2, no retraining)
+
+Split v2 50/50 stratified (seed 11) into calibration and test halves; scores are
+the holdout model's OOF probabilities.
+
+| Policy | Precision | Recall | Flag rate |
+| --- | --- | --- | --- |
+| saved threshold 0.167 | 0.558 | 1.000 | 100 % |
+| threshold fitted on calibration for P≥0.8 (0.462) | 0.913 | 0.412 | 25.3 % |
+| threshold fitted for P≥0.9 (0.477) | 0.955 | 0.412 | 24.2 % |
+| score ≥ 0.2 **and** HGVS in text | 0.926 | 0.490 | 29.7 % |
+| union of the two above | 0.882 | 0.588 | 37.4 % |
+| top 25 % by `score + 0.1 × has_hgvs` | 1.000 | 0.431 | 25.0 % |
+
+Ranking: blending `has_hgvs` into the score lifts AP on the test half from
+0.783 to 0.829 (w=0.1). HGVS appears in 49 % of gold positives and 2.5 % of
+negatives, so it is a strong but partial signal — it caps recall near 0.5 and
+must be validated on a set whose labels were not derived from variant extraction.
+
+Conclusion: the saved threshold is the main defect; a calibrated 0.46 gives
+P 0.91 at R 0.41 on a representative sample. Rules add a little recall at equal
+precision, not a step change.
+
+## Optimisation: gold-corrected retrains (evaluated on v2)
+
+Both models train on `case_variants_v1train.csv` (618 rows, v2 excluded) with the
+v1 gold labels applied through `extra_labels`; they never see the 200 v2
+documents. GPU was freed by stopping the idle `hy-mt3` vLLM container for the run
+(restored afterwards).
+
+| Model | Task | n | AP | AP 95% CI | AUC |
+| --- | --- | --- | --- | --- | --- |
+| previous clean model (v2 OOF) | variant | 181 | 0.781 | [0.70, 0.85] | 0.692 |
+| A: variant-only head | variant | 181 | 0.807 | [0.73, 0.87] | 0.729 |
+| B: case + variant heads | variant | 181 | **0.830** | [0.76, 0.89] | **0.752** |
+| previous clean model (v2 OOF) | case | 200 | 0.290 | [0.19, 0.42] | 0.569 |
+| B: case + variant heads | case | 200 | **0.419** | [0.30, 0.56] | **0.761** |
+
+Dropping the `case` head (A) did **not** help: the two-head model is better on
+both tasks, so the interference hypothesis is rejected at this scale. Gold
+correction is the lever: variant AP +0.049, case AP +0.129 versus the previous
+clean model. CIs overlap on 181/200 rows, so treat +0.05 as a direction, not a
+certified gain.
+
+Calibrated on half of v2, evaluated on the other half:
+
+| Model | Task | target precision | threshold | test P | test R | flag rate |
+| --- | --- | --- | --- | --- | --- | --- |
+| B | variant | ≥0.8 | 0.383 | 0.933 | 0.549 | 33.0 % |
+| B | variant | ≥0.9 | 0.605 | 0.962 | 0.490 | 28.6 % |
+| A | variant | ≥0.8 | 0.518 | 0.958 | 0.451 | 26.4 % |
+| B | case | ≥0.8 | — | unreachable | — | — |
+
+Deployment artifact: `artifacts/variant_case_v1train/config.deploy.json`
+(`scripts/set_thresholds.py`, variant 0.383, previous value recorded). `case`
+still has no high-precision operating point — consume `variant_decision`, not
+`final`.
+
 ## Gold as training labels
 
 `data/variant_case/gold/gold_v1_labels.csv` (317 labels) is wired into

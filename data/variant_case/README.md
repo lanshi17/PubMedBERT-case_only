@@ -17,7 +17,7 @@
 | 文本 | markdown 全文；中位约 40k 字符；CJK 原文用 `translated_text` 英文译文 |
 | `weak` | 全部 1（来源是流水线/模型草稿，不是人工金标） |
 | 金标候选 | `gold/candidates_v1.csv`，170 条待人工裁决 |
-| 标注平台 | Label Studio `http://localhost:8080/projects/9`（170/170 已标完，`gold_v1.csv` 已冻结） |
+| 标注平台 | v1：`projects/9`（170/170 已标完，`gold_v1.csv` 已冻结）；v2 随机分层 200 条：`projects/10`（待标） |
 | 金标回灌 | `configs/domain_variant_case.yaml` 的 `data.extra_labels` 指向 `gold/gold_v1_labels.csv`（317 条覆盖弱标） |
 
 导入清单：`IMPORT.json`（来源目录、文件数/字节、标签分布、推导规则）。
@@ -83,23 +83,19 @@ data/variant_case/
 
 ## 基线
 
-**当前模型（金标回灌，2026-11-30）**：`extra_labels` 覆盖 170 条金标后重训，
-2,744 s，724 行：
+**生产候选（2026-12-01）**：`configs/domain_variant_case_v1train.yaml`
+（618 行，v2 不参与训练，v1 金标经 `extra_labels` 覆盖），在随机分层金标 v2 上：
 
-| 任务 | 折 AP | 折 F1 | OOF AP | OOF P/R/F1 | 阈值 | 温度 |
-| --- | --- | --- | --- | --- | --- | --- |
-| case | 0.797 ± 0.058 | 0.789 ± 0.022 | 0.779 | 0.704 / 0.897 / 0.789 | 0.607 | 0.25 |
-| variant | 0.757 ± 0.029 | 0.678 ± 0.030 | 0.706 | 0.467 / 0.912 / 0.618 | 0.187 | 0.35 |
+| 任务 | AP（95% CI） | AUC | 标定阈值（P≥0.8） | 测试半区 P / R / 命中 |
+| --- | --- | --- | --- | --- |
+| variant | **0.830**（0.76–0.89） | 0.752 | 0.383 | 0.933 / 0.549 / 33% |
+| case | 0.419（0.30–0.56） | 0.761 | 不可达 | — |
 
-对照：纯弱标模型（818 行）case 0.854 ± 0.024、variant 0.745 ± 0.012；case 下降
-是因为 170 条分歧金标纠正了原来的错标。
+部署产物 `artifacts/variant_case_v1train/config.deploy.json`；生产只消费
+`variant_decision`，不要用 `final`。
 
-**干净评测（金标未参与训练）**：`configs/domain_variant_case_holdout.yaml` +
-`case_variants_nogold.csv`（648 行），在 170 条金标上 case AP 0.210、variant
-AP 0.510。该金标是“分歧富集”候选集，不是随机样本，只用于错误分析与排序参考，
-不能当总体 AP。
-
-数据集 sha256、每折指标、规则与噪声分析见 `docs/evidence/EVIDENCE-004.md`。
+对照实验：去掉 case 头（单任务）variant AP 0.807、AUC 0.729 —— 双头更好；
+纯弱标模型（v1 未纠正）在 v2 上 variant AP 0.781、case AP 0.290。
 
 ## 已知缺口
 
