@@ -303,6 +303,43 @@ model capacity: with 370 corrected labels the head reaches AP 0.938 on a random
 sample. v2 remains the harder, disagreement-enriched set; v3 is the representative
 measurement.
 
+## Stability across seeds (v3)
+
+Three full re-runs of `configs/domain_variant_case_v3train.yaml` (`--seed 42/43/44`,
+each also resampling the folds), evaluated on the same v3 gold:
+
+| Seed | case AP | case AUC | variant AP | variant AUC |
+| --- | --- | --- | --- | --- |
+| 42 | 0.9380 | 0.9827 | 0.8389 | 0.8461 |
+| 43 | 0.9186 | 0.9725 | 0.8374 | 0.8498 |
+| 44 | 0.9109 | 0.9764 | 0.8300 | 0.8488 |
+| mean ± SD | **0.9225 ± 0.0140** | 0.9772 ± 0.0051 | **0.8354 ± 0.0047** | 0.8482 ± 0.0019 |
+
+Variant is stable to ±0.005 AP; case to ±0.014 — the case head is weaker than its
+0.938 single-seed point suggests, but still far above the earlier 0.42.
+
+## Multilingual evaluation (original language)
+
+The corpus stores CJK documents as English translations and keeps Latin-script
+originals; this run recovers the original text from the Lingua Seeker bundle
+(`group_id` → `source_documents.original_text`) and scores it with the seed-42
+model. Language is detected by script then by Latin stopword vote
+(`scripts/eval_multilingual.py`, covered by a unit test).
+
+| Group | case n (pos) | case AP / AUC | variant n (pos) | variant AP / AUC |
+| --- | --- | --- | --- | --- |
+| en | 138 (15) | 0.887 / 0.985 | 129 (66) | 0.921 / 0.913 |
+| es | 33 (10) | 0.962 / 0.983 | 32 (24) | 0.947 / 0.833 |
+| ja | 12 (2) | 1.000 / 1.000 | 12 (4) | 0.607 / 0.688 |
+| zh | 10 (0) | single class | 10 (7) | 0.898 / 0.714 |
+| ru / ko / pt / other | 8 | too few | 8 | too few |
+
+Reading: Latin-script languages transfer without loss (Spanish equals English on
+this sample); Japanese/Chinese originals drop for `variant` (AP 0.61–0.90, AUC
+0.69–0.71) even though the model was trained on their English translations —
+gene/HGVS tokens are language-invariant, prose is not. Samples of 10–12 documents
+give wide intervals; this is a smoke test, not a certified per-language estimate.
+
 ## Artefacts
 
 `artifacts/variant_case/` (gitignored): `cv/fold_{0..4}.json` (with

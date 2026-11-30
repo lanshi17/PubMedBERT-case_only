@@ -93,7 +93,7 @@ fused 与 Lingua 都是流水线抽取派生，都不是人工金标。Lingua �
 | --- | --- |
 | AC-1 schema/标签域/重复 ID 通过 `validate_domain.py` | **通过**（818 行；case 613、variant 704 有标） |
 | AC-2 金标 ≥200 篇、κ≥0.7、与训练集无重叠 | **部分完成**：v1/v2 已冻结（v2 为总体指标依据）；v3 200 条已上传 `projects/12`，未参与任何训练，作为最终模型验收集 |
-| AC-3 5 折 CV 每折均有正负样本 | **通过**（`_collapse_rare` 合并极稀薄层后 5 折可跑；`relevance` 不在此域） |
+| AC-3 5 折 CV 每折均有正负样本 + 多 seed 稳定性 | **通过**：3 seed 在 v3 上 variant AP 0.8354 ± 0.0047、case 0.9225 ± 0.0140 |
 | AC-4 `config.json` 含阈值/温度/指标与 `tasks`/`output` | **通过**（schema 2，含 `data.dataset_sha256`） |
 | AC-5 `eval_gold.py` 的 FN/FP 队列经复核并回写 rubric | `artifacts/variant_case_holdout/gold_eval_v1.jsonl` 已产出；rubric 复核待做 |
 
@@ -105,8 +105,11 @@ fused 与 Lingua 都是流水线抽取派生，都不是人工金标。Lingua �
   （v3 标定半区 P≥0.9；测试半区 case P 0.944/R 0.810/命中 18%，variant P 0.844/R 0.500/命中 33.7%）。
 - 召回优先替代：variant 0.274（P 0.704 / R 0.926 / 命中 74.7%），适合不想漏检时用。
 - `final` 可用（两头的阈值都已标定），但下游若只关心“是否变异病例”，直接消费 `variant_decision`。
-- 随机样本口径（v3，200 条）：case AP 0.938、AUC 0.983；variant AP 0.839、AUC 0.846。
-  之前 v2 上 case AP 0.419 是弱标污染，不是模型容量问题。
+- 随机样本口径（v3，200 条，3 seed 均值）：case AP **0.9225 ± 0.0140** / AUC 0.977；
+  variant AP **0.8354 ± 0.0047** / AUC 0.848。之前 v2 上 case AP 0.419 是弱标污染。
+- 多语种（原文，v3）：en 138 篇 case AP 0.887 / variant 0.921；es 33 篇 0.962 / 0.947；
+  ja 12 篇 1.000 / 0.607；zh 10 篇（case 单类）/ 0.898。拉丁字母语种无损，CJK 原文
+  variant AP/AUC 降到 0.61–0.90 / 0.69–0.71，样本小、区间宽。
 
 ## 待确认
 

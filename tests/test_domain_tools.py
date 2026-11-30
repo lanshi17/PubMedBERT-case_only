@@ -10,6 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from eval_gold import confusion, scores_metrics  # noqa: E402
+from eval_multilingual import detect_language  # noqa: E402
 from export_ls_annotations import consensus, parse_result  # noqa: E402
 from validate_domain import validate_dataset, validate_gold  # noqa: E402
 
@@ -131,3 +132,12 @@ def test_consensus_requires_agreement() -> None:
     labels, conflicts = consensus(split)
     assert labels is None
     assert len(conflicts) == 2
+
+
+def test_detect_language_by_script_and_stopwords() -> None:
+    assert detect_language("Rett 综合征患儿 MECP2 基因突变") == "zh"
+    assert detect_language("Rett 症候群の患者では MECP2 遺伝子の変異を認めた") == "ja"
+    assert detect_language("Пациент с мутацией гена MECP2 и синдромом Ретта") == "ru"
+    assert detect_language("The patient was a boy with a MECP2 mutation and Rett syndrome") == "en"
+    assert detect_language("El paciente era un niño con una mutación en el gen MECP2") == "es"
+    assert detect_language("12345") == "unknown"
