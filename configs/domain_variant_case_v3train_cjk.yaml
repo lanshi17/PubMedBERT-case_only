@@ -1,0 +1,96 @@
+project: pubmedbert-multitask-variant-case
+seed: 42
+device: auto
+output_dir: artifacts/variant_case_v3train_cjk
+
+# Domain: screen for cases that report a specific genetic variant.
+# Two heads only: `relevance` is intentionally absent — the imported corpus
+# contains target-domain documents only, so a relevance head has nothing to
+# learn. Add it (and a non-target pool) when one is available; the combiner
+# below then switches back to `gate`.
+data:
+  path: data/variant_case/case_variants_v3train_cjk.csv
+  doc_id_column: doc_id
+  group_column: group_id
+  title_column: title
+  abstract_column: abstract
+  text_column: text
+  weak_column: weak
+  label_source_column: label_source
+  input_mode: full
+  eval_exclude_weak: false
+  primary_task: case
+  extra_labels: ["data/variant_case/gold/gold_v12_labels.csv"]
+  tasks:
+    case:
+      label_mode: column
+      label_column: case
+      weight: 1.0
+      class_weight: balanced
+      eval_exclude_weak: false
+      threshold:
+        policy: max_f1
+        target_precision: 0.90
+      review_margin: 0.05
+      decision:
+        positive: case
+        review: insufficient
+        negative: non-case
+    variant:
+      label_mode: column
+      label_column: variant
+      weight: 1.0
+      class_weight: balanced
+      eval_exclude_weak: false
+      # Screening use case: recall first. Switch to max_f1 when precision is
+      # the binding constraint (docs/domains/variant_case.md).
+      threshold:
+        policy: target_recall
+        target_recall: 0.90
+      review_margin: 0.10
+      decision:
+        positive: variant
+        review: variant_review
+        negative: no_variant
+
+encoder:
+  model_id: NeuML/pubmedbert-base-embeddings
+  chunk_tokens: 480
+  max_chunks: 12
+  keep_first: 2
+  max_length: 480
+  trust_remote_code: false
+
+adapter:
+  type: dora
+  r: 16
+  alpha: 32
+  dropout: 0.05
+  target_modules: [query, value]
+
+training:
+  epochs: 4
+  batch_size: 2
+  eval_batch_size: 8
+  grad_accum: 4
+  lr: 2.0e-4
+  weight_decay: 0.01
+  warmup_ratio: 0.06
+  grad_clip: 1.0
+  patience: 2
+  amp: auto
+  monitor: mean_ap
+  num_workers: 0
+
+cv:
+  n_folds: 5
+  val_frac: 0.12
+  seed: 42
+
+# No gate task here: `join` labels the pair directly, e.g. `case_variant`,
+# `non-case_no_variant`. Switch to `gate` on relevance once that head exists.
+output:
+  final:
+    mode: join
+    separator: "_"
+  postprocess: []

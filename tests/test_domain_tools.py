@@ -9,6 +9,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
+from augment_cjk import is_cjk  # noqa: E402
 from eval_gold import confusion, scores_metrics  # noqa: E402
 from eval_multilingual import detect_language  # noqa: E402
 from export_ls_annotations import consensus, parse_result  # noqa: E402
@@ -141,3 +142,9 @@ def test_detect_language_by_script_and_stopwords() -> None:
     assert detect_language("The patient was a boy with a MECP2 mutation and Rett syndrome") == "en"
     assert detect_language("El paciente era un niño con una mutación en el gen MECP2") == "es"
     assert detect_language("12345") == "unknown"
+
+
+def test_is_cjk_threshold() -> None:
+    assert is_cjk("Rett 综合征患儿 MECP2 基因新发突变一例")
+    assert not is_cjk("The patient carried a de novo MECP2 mutation")
+    assert not is_cjk("12345")

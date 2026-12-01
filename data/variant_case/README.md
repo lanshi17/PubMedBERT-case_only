@@ -92,7 +92,9 @@ v1+v2 金标（698 条）覆盖，v3（200 条随机样本）完全不参与训�
 | variant | **0.8354 ± 0.0047**（3 seed） | 0.848 | 0.580 | 0.844 / 0.500 / 33.7% |
 
 多语种（原文）：en/es 与翻译版持平（variant AP 0.92/0.95），ja/zh 原文降到 0.61/0.90
-（n=12/10，区间宽）。详见 `docs/evidence/EVIDENCE-004.md`。
+（n=12/10，区间宽）。CJK 原文增强（`scripts/augment_cjk.py`，+51 行同 group 副本）后
+ja 原文 variant AP 0.607 → 0.775，v3 整体 variant 0.854；单 seed，待 seed 复核。
+详见 `docs/evidence/EVIDENCE-004.md`。
 
 召回优先替代：variant 阈值 0.274 → P 0.704 / R 0.926 / 命中 74.7%。
 部署配置 `artifacts/variant_case_v3train/config.deploy.json`。

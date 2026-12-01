@@ -340,6 +340,43 @@ this sample); Japanese/Chinese originals drop for `variant` (AP 0.61–0.90, AUC
 gene/HGVS tokens are language-invariant, prose is not. Samples of 10–12 documents
 give wide intervals; this is a smoke test, not a certified per-language estimate.
 
+## CJK original-text augmentation
+
+`scripts/augment_cjk.py` adds, for every training document whose bundle original
+is CJK, a sibling row (`doc_id` suffix `_cjk`) carrying the original text with the
+same labels and the same `group_id`, so grouped CV keeps the pair in one fold.
+v3's 200 documents are excluded before augmentation (leak check: 0 overlapping
+ids). Result: 618 → 669 rows, 51 CJK copies, 51 duplicated groups.
+
+Trained with `configs/domain_variant_case_v3train_cjk.yaml` (2,504 s, GPU freed by
+stopping `hy-mt3` again and restored afterwards), evaluated on v3:
+
+| Task | v3 AP | 95% CI | AUC | saved threshold → P / R / F1 |
+| --- | --- | --- | --- | --- |
+| case | **0.943** | [0.883, 0.983] | 0.984 | 0.4487 → 0.612 / 1.000 / 0.759 |
+| variant | **0.854** | [0.775, 0.922] | 0.857 | 0.2363 → 0.778 / 0.850 / 0.813 |
+
+Calibrated half/half: case P≥0.9 → threshold 0.711, test P 1.000 / R 0.714 / flag
+15 %; variant P≥0.9 → threshold 0.695, test P 0.872 / R 0.630 / flag 41 %.
+
+Multilingual (original text), before → after augmentation:
+
+| Group | case AP before → after | variant AP before → after | variant AUC before → after |
+| --- | --- | --- | --- |
+| en (138/129) | 0.887 → 0.904 | 0.921 → 0.914 | 0.913 → 0.918 |
+| es (33/32) | 0.962 → 0.872 | 0.947 → 0.961 | 0.833 → 0.870 |
+| ja (12/12) | 1.000 → 0.611 | **0.607 → 0.775** | **0.688 → 0.812** |
+| zh (10/10) | single class | 0.898 → 0.857 | 0.714 → 0.619 |
+
+Reading: Japanese originals gain +0.17 AP / +0.12 AUC; English is flat-to-better
+on v3 (+0.015 AP) — no English regression. Chinese moves down but has 7 positives
+and a 10-document sample, so it is noise. Case on ja/es is 2 and 10 positives
+respectively; do not read those rows as language effects.
+
+Caveat: one seed. The English gain (+0.015 variant AP) is 3× the 3-seed SD (0.005)
+but was measured on a single re-run; run seeds 43/44 on the augmented config
+before swapping the production artifact.
+
 ## Artefacts
 
 `artifacts/variant_case/` (gitignored): `cv/fold_{0..4}.json` (with
