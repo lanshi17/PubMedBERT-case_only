@@ -97,22 +97,16 @@ fused 与 Lingua 都是流水线抽取派生，都不是人工金标。Lingua �
 | AC-4 `config.json` 含阈值/温度/指标与 `tasks`/`output` | **通过**（schema 2，含 `data.dataset_sha256`） |
 | AC-5 `eval_gold.py` 的 FN/FP 队列经复核并回写 rubric | `artifacts/variant_case_holdout/gold_eval_v1.jsonl` 已产出；rubric 复核待做 |
 
-## 生产口径（2026-12-01 最终模型）
+## 生产口径（2026-12-01，CJK 增强版）
 
-- 模型：`artifacts/variant_case_v3train`（双头，618 行，v1+v2 金标 698 条覆盖，v3 未参与训练）。
-- 部署阈值：`configs/domain_variant_case_v3train.yaml` 训练的产物 +
-  `artifacts/variant_case_v3train/config.deploy.json`：**case 0.470、variant 0.580**
-  （v3 标定半区 P≥0.9；测试半区 case P 0.944/R 0.810/命中 18%，variant P 0.844/R 0.500/命中 33.7%）。
-- 召回优先替代：variant 0.274（P 0.704 / R 0.926 / 命中 74.7%），适合不想漏检时用。
-- `final` 可用（两头的阈值都已标定），但下游若只关心“是否变异病例”，直接消费 `variant_decision`。
-- 随机样本口径（v3，200 条，3 seed 均值）：case AP **0.9225 ± 0.0140** / AUC 0.977；
-  variant AP **0.8354 ± 0.0047** / AUC 0.848。之前 v2 上 case AP 0.419 是弱标污染。
-- 多语种（原文，v3）：en 138 篇 case 0.887 / variant 0.921；es 33 篇 0.962 / 0.947；
-  ja 12 篇 1.000 / 0.607；zh 10 篇（case 单类）/ 0.898。
-- **CJK 原文增强**（`scripts/augment_cjk.py`）：把 51 篇 CJK 原文作为同标签、同 group 的
-  兄弟行加入训练（618 → 669 行，v3 不参与）。v3 上 case AP 0.943 / variant 0.854；
-  ja 原文 variant AP 0.607 → 0.775、AUC 0.688 → 0.812；英文无回退。单 seed，先别换
-  生产产物，等 43/44 seed 复核。
+- 模型：`artifacts/variant_case_v3train_cjk`（双头，669 行，v1+v2 金标镜像到 CJK 副本，v3 未参与训练）。
+- 部署阈值：`artifacts/variant_case_v3train_cjk/config.deploy.json`：**case 0.877、variant 0.687**
+  （v3 标定半区 P≥0.9；测试半区 case P 1.000/R 0.714/命中 15%，variant P 0.878/R 0.667/命中 43%）。
+- 3 seed 均值（v3）：case AP **0.9304 ± 0.0136** / AUC 0.980；variant AP **0.8519 ± 0.0068** / AUC 0.862。
+  对照未增强模型（0.9225 / 0.8354）：variant +0.017，case 持平——换产依据是 variant 的提升。
+- 多语种（原文）：en 0.900/0.920、es 0.869/0.967、ja 0.583/0.768、zh（case 单类）/0.821
+  （case/variant AP）。CJK 原文的 variant 排序较未增强版提升（ja 0.607 → 0.768）。
+- 高召回替代不变：variant 低阈值（约 0.2–0.25）可把召回提到 ~0.9，代价是队列显著变长。
 
 ## 待确认
 

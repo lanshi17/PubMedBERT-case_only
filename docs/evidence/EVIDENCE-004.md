@@ -345,37 +345,50 @@ give wide intervals; this is a smoke test, not a certified per-language estimate
 `scripts/augment_cjk.py` adds, for every training document whose bundle original
 is CJK, a sibling row (`doc_id` suffix `_cjk`) carrying the original text with the
 same labels and the same `group_id`, so grouped CV keeps the pair in one fold.
+
+Correction (same day): the first pass copied rows *before* `extra_labels` were
+applied, so a copy kept weak labels while its original received the gold label —
+and copies of gold-labelled documents with empty weak labels were dropped
+entirely. `augment_cjk` now takes `--labels-in/--labels-out` and mirrors the gold
+labels onto the copies (`gold_v12_labels_cjk.csv`, 41 labels onto 21 documents);
+all 51 pairs resolve to identical labels. Every number below comes from the
+corrected data.
+
 v3's 200 documents are excluded before augmentation (leak check: 0 overlapping
-ids). Result: 618 → 669 rows, 51 CJK copies, 51 duplicated groups.
+ids). Result: 618 → 669 rows, 51 CJK copies, 51 duplicated groups, 562 usable
+rows (case 561 labelled / 206 positive, variant 556 / 274).
 
-Trained with `configs/domain_variant_case_v3train_cjk.yaml` (2,504 s, GPU freed by
-stopping `hy-mt3` again and restored afterwards), evaluated on v3:
+Three seeds (`--seed 42/43/44`), each trained from scratch and evaluated on v3:
 
-| Task | v3 AP | 95% CI | AUC | saved threshold → P / R / F1 |
+| Seed | case AP | case AUC | variant AP | variant AUC |
 | --- | --- | --- | --- | --- |
-| case | **0.943** | [0.883, 0.983] | 0.984 | 0.4487 → 0.612 / 1.000 / 0.759 |
-| variant | **0.854** | [0.775, 0.922] | 0.857 | 0.2363 → 0.778 / 0.850 / 0.813 |
+| 42 | 0.9179 | 0.9755 | 0.8596 | 0.8677 |
+| 43 | 0.9449 | 0.9839 | 0.8491 | 0.8605 |
+| 44 | 0.9286 | 0.9814 | 0.8468 | 0.8581 |
+| mean ± SD | **0.9304 ± 0.0136** | 0.9803 ± 0.0043 | **0.8519 ± 0.0068** | 0.8621 ± 0.0050 |
 
-Calibrated half/half: case P≥0.9 → threshold 0.711, test P 1.000 / R 0.714 / flag
-15 %; variant P≥0.9 → threshold 0.695, test P 0.872 / R 0.630 / flag 41 %.
+Against the translated-only model (case 0.9225 ± 0.0140, variant 0.8354 ± 0.0047):
+`variant` +0.0165 AP (2.4× the SD) and +0.014 AUC, `case` +0.008 AP (within noise).
+The gain is real for `variant`; `case` is unchanged.
 
-Multilingual (original text), before → after augmentation:
+Multilingual (original text) with the corrected model, before → after:
 
 | Group | case AP before → after | variant AP before → after | variant AUC before → after |
 | --- | --- | --- | --- |
-| en (138/129) | 0.887 → 0.904 | 0.921 → 0.914 | 0.913 → 0.918 |
-| es (33/32) | 0.962 → 0.872 | 0.947 → 0.961 | 0.833 → 0.870 |
-| ja (12/12) | 1.000 → 0.611 | **0.607 → 0.775** | **0.688 → 0.812** |
-| zh (10/10) | single class | 0.898 → 0.857 | 0.714 → 0.619 |
+| en (138/129) | 0.887 → 0.900 | 0.921 → 0.920 | 0.913 → 0.928 |
+| es (33/32) | 0.962 → 0.869 | 0.947 → 0.967 | 0.833 → 0.896 |
+| ja (12/12) | 1.000 → 0.583 | **0.607 → 0.768** | **0.688 → 0.812** |
+| zh (10/10) | single class | 0.898 → 0.821 | 0.714 → 0.571 |
 
-Reading: Japanese originals gain +0.17 AP / +0.12 AUC; English is flat-to-better
-on v3 (+0.015 AP) — no English regression. Chinese moves down but has 7 positives
-and a 10-document sample, so it is noise. Case on ja/es is 2 and 10 positives
-respectively; do not read those rows as language effects.
+Japanese originals gain +0.16 AP; English is unchanged; Spanish variant improves
+while its case row drops (10 positives). Chinese moves down but has 7 positives
+and a 10-document sample. Case on ja has 2 positives — ignore that row.
 
-Caveat: one seed. The English gain (+0.015 variant AP) is 3× the 3-seed SD (0.005)
-but was measured on a single re-run; run seeds 43/44 on the augmented config
-before swapping the production artifact.
+Deployment (seed 42, calibrated on half of v3): case P≥0.9 → threshold 0.877
+(test P 1.000 / R 0.714 / flag 15 %); variant P≥0.9 → threshold 0.687
+(test P 0.878 / R 0.667 / flag 43 %). Because the 3-seed check confirms the gain,
+the production artifact moved from `artifacts/variant_case_v3train` to
+`artifacts/variant_case_v3train_cjk` (`config.deploy.json`).
 
 ## Artefacts
 

@@ -9,7 +9,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from augment_cjk import is_cjk  # noqa: E402
+from augment_cjk import is_cjk, mirror_labels  # noqa: E402
 from eval_gold import confusion, scores_metrics  # noqa: E402
 from eval_multilingual import detect_language  # noqa: E402
 from export_ls_annotations import consensus, parse_result  # noqa: E402
@@ -148,3 +148,16 @@ def test_is_cjk_threshold() -> None:
     assert is_cjk("Rett 综合征患儿 MECP2 基因新发突变一例")
     assert not is_cjk("The patient carried a de novo MECP2 mutation")
     assert not is_cjk("12345")
+
+
+def test_mirror_labels_copies_only_augmented_documents() -> None:
+    labels = pd.DataFrame(
+        [
+            {"doc_id": "d1", "task": "variant", "label": "1"},
+            {"doc_id": "d2", "task": "case", "label": "0"},
+        ]
+    )
+    combined = mirror_labels(labels, {"d1"}, "_cjk")
+    assert len(combined) == 3
+    assert set(combined.doc_id) == {"d1", "d2", "d1_cjk"}
+    assert combined[combined.doc_id == "d1_cjk"].label.item() == "1"

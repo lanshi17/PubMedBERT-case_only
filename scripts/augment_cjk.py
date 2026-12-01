@@ -35,12 +35,30 @@ def is_cjk(text: str, threshold: float = 0.1) -> bool:
     return len(CJK.findall(sample)) / len(letters) > threshold
 
 
+def mirror_labels(
+    labels: pd.DataFrame, originals: set[str], suffix: str
+) -> pd.DataFrame:
+    """Duplicate labels onto the ``<doc_id><suffix>`` copies."""
+
+    mirrored = [
+        {"doc_id": f"{row.doc_id}{suffix}", "task": row.task, "label": row.label}
+        for row in labels.itertuples(index=False)
+        if row.doc_id in originals
+    ]
+    combined = pd.concat([labels, pd.DataFrame(mirrored)], ignore_index=True)
+    if combined[["doc_id", "task"]].duplicated().any():
+        raise ValueError("mirrored labels introduce duplicate (doc_id, task)")
+    return combined
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--data", required=True)
     parser.add_argument("--bundle", required=True)
     parser.add_argument("--output", required=True)
     parser.add_argument("--suffix", default="_cjk")
+    parser.add_argument("--labels-in", default=None, help="extra_labels CSV to mirror onto the copies")
+    parser.add_argument("--labels-out", default=None, help="where to write the mirrored extra_labels CSV")
     args = parser.parse_args(argv)
 
     data = pd.read_csv(args.data, dtype=str, keep_default_na=False)
@@ -51,6 +69,7 @@ def main(argv: list[str] | None = None) -> int:
     originals = dict(zip(documents["source_document_id"], documents["original_text"].astype(str), strict=False))
 
     extra: list[dict[str, str]] = []
+    augmented_originals: set[str] = set()
     for row in data.to_dict("records"):
         original = originals.get(str(row["group_id"]), "")
         if not original.strip() or not is_cjk(original):
@@ -67,6 +86,7 @@ def main(argv: list[str] | None = None) -> int:
         copy["text"] = body or original
         copy["label_source"] = f"{row['label_source']}_cjk"
         extra.append(copy)
+        augmented_originals.add(str(row["doc_id"]))
 
     if not extra:
         raise SystemExit("no CJK originals found for the given dataset")
@@ -78,6 +98,15 @@ def main(argv: list[str] | None = None) -> int:
     output = Path(args.output).expanduser()
     output.parent.mkdir(parents=True, exist_ok=True)
     augmented.to_csv(output, index=False)
+
+    if args.labels_in and args.labels_out:
+        labels = pd.read_csv(args.labels_in, dtype=str, keep_default_na=False)
+        combined = mirror_labels(labels, augmented_originals, args.suffix)
+        mirrored = len(combined) - len(labels)
+        labels_out = Path(args.labels_out).expanduser()
+        labels_out.parent.mkdir(parents=True, exist_ok=True)
+        combined.to_csv(labels_out, index=False)
+        print(f"mirrored {len(mirrored)} labels onto {args.suffix} copies -> {labels_out}")
     labelled = int(((augmented["case"] != "") | (augmented["variant"] != "")).sum())
     print(f"original rows {len(data)}, CJK copies {len(extra)}, total {len(augmented)}, labelled {labelled}")
     print(f"wrote {output}")

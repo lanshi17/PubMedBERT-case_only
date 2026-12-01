@@ -83,24 +83,17 @@ data/variant_case/
 
 ## 基线
 
-**最终模型（2026-12-01）**：`configs/domain_variant_case_v3train.yaml`，618 行，
-v1+v2 金标（698 条）覆盖，v3（200 条随机样本）完全不参与训练：
+**生产模型（2026-12-01，CJK 增强）**：`configs/domain_variant_case_v3train_cjk.yaml`，
+669 行（618 + 51 条 CJK 原文副本，金标镜像），v3 的 200 条完全不参与训练：
 
-| 任务 | v3 AP（95% CI） | AUC | 部署阈值（P≥0.9） | 测试半区 P / R / 命中 |
+| 任务 | v3 AP（3 seed） | AUC | 部署阈值（P≥0.9） | 测试半区 P / R / 命中 |
 | --- | --- | --- | --- | --- |
-| case | **0.9225 ± 0.0140**（3 seed） | 0.977 | 0.470 | 0.944 / 0.810 / 18% |
-| variant | **0.8354 ± 0.0047**（3 seed） | 0.848 | 0.580 | 0.844 / 0.500 / 33.7% |
+| case | **0.9304 ± 0.0136** | 0.980 | 0.877 | 1.000 / 0.714 / 15% |
+| variant | **0.8519 ± 0.0068** | 0.862 | 0.687 | 0.878 / 0.667 / 43% |
 
-多语种（原文）：en/es 与翻译版持平（variant AP 0.92/0.95），ja/zh 原文降到 0.61/0.90
-（n=12/10，区间宽）。CJK 原文增强（`scripts/augment_cjk.py`，+51 行同 group 副本）后
-ja 原文 variant AP 0.607 → 0.775，v3 整体 variant 0.854；单 seed，待 seed 复核。
+对照未增强模型（0.9225 / 0.8354）：variant +0.017、case 持平。多语种原文：ja variant
+AP 0.607 → 0.768，en/es 持平。部署配置 `artifacts/variant_case_v3train_cjk/config.deploy.json`。
 详见 `docs/evidence/EVIDENCE-004.md`。
-
-召回优先替代：variant 阈值 0.274 → P 0.704 / R 0.926 / 命中 74.7%。
-部署配置 `artifacts/variant_case_v3train/config.deploy.json`。
-
-对照：v2 上的中间版本 variant AP 0.830 / case 0.419；单任务（去掉 case）variant
-AP 0.807。case 的旧低分是弱标污染，纠正 370 条后升到 0.938。
 
 ## 已知缺口
 

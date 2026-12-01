@@ -20,7 +20,7 @@ data:
   input_mode: full
   eval_exclude_weak: false
   primary_task: case
-  extra_labels: ["data/variant_case/gold/gold_v12_labels.csv"]
+  extra_labels: ["data/variant_case/gold/gold_v12_labels_cjk.csv"]
   tasks:
     case:
       label_mode: column
