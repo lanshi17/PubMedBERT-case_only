@@ -1,0 +1,10 @@
+{
+  "query": "LANG:chi AND OPEN_ACCESS:y",
+  "fetched": 159,
+  "valid_pool": 91,
+  "sampled": 60,
+  "seed": 31,
+  "case_cue_share": 0.6333333333333333,
+  "median_cjk_chars": 5607,
+  "source": "EuropePMC fullTextXML (OPEN_ACCESS, xml:lang=zh records)"
+}

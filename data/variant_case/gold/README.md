@@ -203,6 +203,32 @@ LS_REFRESH_TOKEN=... .venv/bin/python scripts/upload_gold_candidates.py \
 variant AP 0.839 / AUC 0.846；标定后半区 case P 0.944 / R 0.810（阈值 0.470），
 variant P 0.844 / R 0.500（阈值 0.580）。
 
+## 中文评测集 v1（60 条，外采）
+
+目的：把中文原文评测从 10 条扩到 60 条，用于分语种验收。
+
+- 来源：EuropePMC `LANG:chi AND OPEN_ACCESS:y` 的开放获取全文（`fullTextXML`，`xml:lang="zh"`），
+  过滤条件：正文 CJK ≥ 300 字、含遗传学线索（突变/变异/基因/染色体/缺失/重复）。
+- 抓取：`scripts/fetch_zh_eval.py`（分页 + 并发 + 断点续抓）；有效池 91 篇，按 seed 31 抽 60 篇。
+- 规模：60 篇，全部判为 zh；正文中位 15,267 字符；case 线索占比 0.63。
+- 平台：Label Studio 项目 **13**（"中文评测集 v1（60 条）"），盲标。
+- 文件：`data/variant_case/zh_eval_candidates.csv`（含全文，gitignored）、
+  `data/variant_case/gold/candidates_zh_v1.csv`（无全文的候选清单，入库）、
+  `data/variant_case/zh_eval_manifest.json`（查询与抽样参数）。
+
+标注完成后：
+
+```bash
+LS_REFRESH_TOKEN=... .venv/bin/python scripts/export_ls_annotations.py \
+  --project 13 --out-dir data/variant_case/gold --name zh_v1
+
+.venv/bin/python scripts/eval_gold.py \
+  --config artifacts/variant_case_v3train_cjk/config.deploy.json \
+  --data data/variant_case/zh_eval_candidates.csv \
+  --gold data/variant_case/gold/gold_zh_v1.csv \
+  --output artifacts/variant_case_v3train_cjk/gold_eval_zh_v1.jsonl --device cuda
+```
+
 ## 评测
 
 ```bash
