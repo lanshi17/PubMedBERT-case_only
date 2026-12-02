@@ -68,6 +68,10 @@ def main() -> None:
         shutil.copyfile(artifact / "checkpoint" / name, staging / name)
 
     shutil.copyfile(ROOT / "docs" / "hf" / "load_model.py", staging / "load_model.py")
+    assets = staging / "assets"
+    assets.mkdir(exist_ok=True)
+    for name in ("architecture.png", "architecture.svg", "architecture.pdf"):
+        shutil.copyfile(ROOT / "docs" / "figures" / f"variant_case_{name}", assets / name)
     pycache = staging / "__pycache__"
     if pycache.exists():
         shutil.rmtree(pycache)

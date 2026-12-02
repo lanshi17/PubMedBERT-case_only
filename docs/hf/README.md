@@ -35,19 +35,20 @@ Scores are independent per head; no joint constraint is applied.
 
 ## Architecture
 
-```
-title + abstract + full text
-  -> 480-token chunks (max 12, keep first 2, rest evenly spaced)
-  -> PubMedBERT (NeuML/pubmedbert-base-embeddings, 768-d) + DoRA r=16 alpha=32
-     on query/value
-  -> per-chunk masked mean
-  -> L2(mean_all) || L2(mean_first_2) -> 1536-d
-  -> case head / variant head (2-way linear)
-```
+![Architecture: one frozen PubMedBERT encoder with DoRA adapters, two pooling branches, and two heads](assets/architecture.png)
 
-Trainable parameters: the adapter plus both heads (~2.4 M of 110 M). The base
-encoder is frozen during training. Each head's logit is temperature-calibrated
-(`0.35` for `case`, `0.3` for `variant`) before thresholding.
+Title, abstract and full text become 480-token chunks (at most 12; first two
+kept, remainder evenly spaced). A frozen PubMedBERT (`NeuML/pubmedbert-base-embeddings`,
+768-d) with DoRA adapters on `query`/`value` yields per-chunk vectors, pooled as
+`L2(mean_all) ‖ L2(mean_first_2)` into a 1536-d document feature, and classified
+by a `case` head and a `variant` head.
+
+Trainable parameters: 614,404 (0.56 % of 110,096,644) — the adapters plus both
+heads. Each head's logit is temperature-calibrated (`0.35` for `case`, `0.3` for
+`variant`) before thresholding.
+
+Vector and editable versions of the figure: `assets/architecture.svg`,
+`assets/architecture.pdf`.
 
 ## Files
 
@@ -60,6 +61,7 @@ encoder is frozen during training. Each head's logit is temperature-calibrated
 | `tokenizer.json` | tokenizer |
 | `load_model.py` | self-contained example loader (torch + transformers + peft) |
 | `eval_metrics.json` | held-out, external and Chinese evaluation numbers |
+| `assets/architecture.png` | architecture figure (also `.svg`, `.pdf`) |
 
 ## Metrics
 
