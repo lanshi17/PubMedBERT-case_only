@@ -17,11 +17,14 @@ flowchart LR
   B --> C[PubMedBERT + DoRA<br/>query / value]
   C --> D[chunk masked mean]
   D --> E[L2 mean_all ‖ L2 mean_first_2<br/>1536-d]
-  E --> F1[relevance head]
-  E --> F2[case-design head]
-  F1 --> G1[P relevant + threshold]
-  F2 --> G2[P case + threshold]
+  E --> F1[case head]
+  E --> F2[variant head]
+  F1 --> G1[p(case) ≥ 0.877]
+  F2 --> G2[p(variant) ≥ 0.687]
 ```
+
+Publication-ready vector version (draw.io source, SVG, PDF, PNG):
+[`docs/figures/`](docs/figures/README.md).
 
 - Encoder: `NeuML/pubmedbert-base-embeddings` by default (BiomedBERT
   architecture, SentenceTransformer-tuned weights).

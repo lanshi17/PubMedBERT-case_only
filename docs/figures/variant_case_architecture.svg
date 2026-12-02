@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="481.89pt" height="543.41pt" viewBox="0 0 940 1060">
+<rect x="0" y="0" width="940" height="1060" fill="#ffffff"/>
+<g font-family="Liberation Sans, DejaVu Sans, Helvetica, Arial, sans-serif">
+<rect x="230.0" y="580.0" width="480.0" height="250.0" rx="20.00" fill="#E8E4F4" stroke="none" stroke-width="0.0"/>
+<rect x="270.0" y="960.0" width="400.0" height="52.0" rx="4.16" fill="#F7DEDE" stroke="#1a1a1a" stroke-width="2.0"/>
+<text x="470.00" y="989.75" font-size="15.0" text-anchor="middle" fill="#1a1a1a">Title · Abstract · Full text</text>
+<rect x="270.0" y="860.0" width="400.0" height="78.0" rx="6.24" fill="#F7DEDE" stroke="#1a1a1a" stroke-width="2.0"/>
+<text x="470.00" y="884.75" font-size="15.0" text-anchor="middle" fill="#1a1a1a">Tokenize · 480-token chunks</text>
+<text x="470.00" y="902.75" font-size="15.0" text-anchor="middle" fill="#1a1a1a">≤ 12 chunks · keep first 2</text>
+<text x="470.00" y="920.75" font-size="15.0" text-anchor="middle" fill="#1a1a1a">rest evenly spaced</text>
+<text x="470.00" y="607.75" font-size="15.0" text-anchor="middle" fill="#1a1a1a" font-weight="bold">PubMedBERT encoder · frozen</text>
+<rect x="270.0" y="630.0" width="400.0" height="48.0" rx="3.84" fill="#CDEBF5" stroke="#1a1a1a" stroke-width="2.0"/>
+<text x="470.00" y="657.40" font-size="14.0" text-anchor="middle" fill="#1a1a1a">Feed-forward · GELU</text>
+<rect x="270.0" y="710.0" width="400.0" height="48.0" rx="3.84" fill="#FCE2C4" stroke="#1a1a1a" stroke-width="2.0"/>
+<text x="470.00" y="737.40" font-size="14.0" text-anchor="middle" fill="#1a1a1a">Multi-head self-attention</text>
+<text x="690.00" y="698.40" font-size="14.0" text-anchor="middle" fill="#1a1a1a" font-weight="bold">× 12</text>
+<rect x="250.0" y="480.0" width="440.0" height="60.0" rx="4.80" fill="#E8E4F4" stroke="#1a1a1a" stroke-width="2.0"/>
+<text x="470.00" y="504.75" font-size="15.0" text-anchor="middle" fill="#1a1a1a">Chunk vectors · n × 768</text>
+<text x="470.00" y="522.75" font-size="15.0" text-anchor="middle" fill="#1a1a1a">masked mean of tokens</text>
+<rect x="150.0" y="380.0" width="210.0" height="70.0" rx="5.60" fill="#CDEBF5" stroke="#1a1a1a" stroke-width="2.0"/>
+<text x="255.00" y="409.75" font-size="15.0" text-anchor="middle" fill="#1a1a1a">L2-normalized mean</text>
+<text x="255.00" y="427.75" font-size="15.0" text-anchor="middle" fill="#1a1a1a">over all n chunks</text>
+<rect x="580.0" y="380.0" width="210.0" height="70.0" rx="5.60" fill="#CDEBF5" stroke="#1a1a1a" stroke-width="2.0"/>
+<text x="685.00" y="409.75" font-size="15.0" text-anchor="middle" fill="#1a1a1a">L2-normalized mean</text>
+<text x="685.00" y="427.75" font-size="15.0" text-anchor="middle" fill="#1a1a1a">over the first 2 chunks</text>
+<rect x="290.0" y="290.0" width="360.0" height="50.0" rx="4.00" fill="#CDEBF5" stroke="#1a1a1a" stroke-width="2.0"/>
+<text x="470.00" y="318.75" font-size="15.0" text-anchor="middle" fill="#1a1a1a">Concatenate · 1536-d</text>
+<rect x="130.0" y="155.0" width="230.0" height="105.0" rx="8.40" fill="#D5EED8" stroke="#1a1a1a" stroke-width="2.0"/>
+<text x="245.00" y="185.40" font-size="14.0" text-anchor="middle" fill="#1a1a1a">case head</text>
+<text x="245.00" y="202.40" font-size="14.0" text-anchor="middle" fill="#1a1a1a">Linear 1536 → 2</text>
+<text x="245.00" y="219.40" font-size="14.0" text-anchor="middle" fill="#1a1a1a">softmax → p(case)</text>
+<text x="245.00" y="236.40" font-size="14.0" text-anchor="middle" fill="#1a1a1a">temperature T = 0.35</text>
+<rect x="610.0" y="155.0" width="230.0" height="105.0" rx="8.40" fill="#D5EED8" stroke="#1a1a1a" stroke-width="2.0"/>
+<text x="725.00" y="185.40" font-size="14.0" text-anchor="middle" fill="#1a1a1a">variant head</text>
+<text x="725.00" y="202.40" font-size="14.0" text-anchor="middle" fill="#1a1a1a">Linear 1536 → 2</text>
+<text x="725.00" y="219.40" font-size="14.0" text-anchor="middle" fill="#1a1a1a">softmax → p(variant)</text>
+<text x="725.00" y="236.40" font-size="14.0" text-anchor="middle" fill="#1a1a1a">temperature T = 0.30</text>
+<text x="245.00" y="89.90" font-size="14.0" text-anchor="middle" fill="#1a1a1a">case if p ≥ 0.877</text>
+<text x="245.00" y="106.90" font-size="14.0" text-anchor="middle" fill="#1a1a1a">review band ±0.05</text>
+<text x="725.00" y="89.90" font-size="14.0" text-anchor="middle" fill="#1a1a1a">variant if p ≥ 0.687</text>
+<text x="725.00" y="106.90" font-size="14.0" text-anchor="middle" fill="#1a1a1a">review band ±0.10</text>
+<rect x="725.0" y="640.0" width="205.0" height="130.0" rx="10.40" fill="#F3F0C6" stroke="#1a1a1a" stroke-width="1.6"/>
+<text x="827.50" y="676.05" font-size="13.0" text-anchor="middle" fill="#1a1a1a">DoRA adapter · trained</text>
+<text x="827.50" y="692.05" font-size="13.0" text-anchor="middle" fill="#1a1a1a">r = 16 · α = 32</text>
+<text x="827.50" y="708.05" font-size="13.0" text-anchor="middle" fill="#1a1a1a">query, value</text>
+<text x="827.50" y="724.05" font-size="13.0" text-anchor="middle" fill="#1a1a1a">614,404 trainable</text>
+<text x="827.50" y="740.05" font-size="13.0" text-anchor="middle" fill="#1a1a1a">0.56 % of 110M</text>
+<path d="M 230.00 580.00 L 710.00 580.00" fill="none" stroke="#1a1a1a" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 710.00 580.00 L 710.00 830.00" fill="none" stroke="#1a1a1a" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 710.00 830.00 L 230.00 830.00" fill="none" stroke="#1a1a1a" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 230.00 830.00 L 230.00 580.00" fill="none" stroke="#1a1a1a" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 711.00 705.00 L 723.00 705.00" fill="none" stroke="#1a1a1a" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 470.00 959.00 L 470.00 939.00" fill="none" stroke="#1a1a1a" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="470.00,939.00 474.03,948.60 465.97,948.60" fill="#1a1a1a"/>
+<path d="M 470.00 859.00 L 470.00 759.00" fill="none" stroke="#1a1a1a" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="470.00,759.00 474.03,768.60 465.97,768.60" fill="#1a1a1a"/>
+<path d="M 470.00 709.00 L 470.00 679.00" fill="none" stroke="#1a1a1a" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="470.00,679.00 474.03,688.60 465.97,688.60" fill="#1a1a1a"/>
+<path d="M 470.00 629.00 L 470.00 541.00" fill="none" stroke="#1a1a1a" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="470.00,541.00 474.03,550.60 465.97,550.60" fill="#1a1a1a"/>
+<path d="M 470.00 479.00 L 470.00 464.00 L 255.00 464.00 L 255.00 451.00" fill="none" stroke="#1a1a1a" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="255.00,451.00 259.03,460.60 250.97,460.60" fill="#1a1a1a"/>
+<path d="M 470.00 464.00 L 685.00 464.00 L 685.00 451.00" fill="none" stroke="#1a1a1a" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="685.00,451.00 689.03,460.60 680.97,460.60" fill="#1a1a1a"/>
+<path d="M 255.00 379.00 L 255.00 359.00" fill="none" stroke="#1a1a1a" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 255.00 358.00 L 685.00 358.00" fill="none" stroke="#1a1a1a" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 685.00 379.00 L 685.00 359.00" fill="none" stroke="#1a1a1a" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 470.00 358.00 L 470.00 341.00" fill="none" stroke="#1a1a1a" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="470.00,341.00 474.03,350.60 465.97,350.60" fill="#1a1a1a"/>
+<path d="M 470.00 289.00 L 470.00 274.00 L 245.00 274.00 L 245.00 261.00" fill="none" stroke="#1a1a1a" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="245.00,261.00 249.03,270.60 240.97,270.60" fill="#1a1a1a"/>
+<path d="M 470.00 274.00 L 725.00 274.00 L 725.00 261.00" fill="none" stroke="#1a1a1a" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="725.00,261.00 729.03,270.60 720.97,270.60" fill="#1a1a1a"/>
+<path d="M 245.00 154.00 L 245.00 121.00" fill="none" stroke="#1a1a1a" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="245.00,121.00 249.03,130.60 240.97,130.60" fill="#1a1a1a"/>
+<path d="M 725.00 154.00 L 725.00 121.00" fill="none" stroke="#1a1a1a" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="725.00,121.00 729.03,130.60 720.97,130.60" fill="#1a1a1a"/>
+</g>
+</svg>
