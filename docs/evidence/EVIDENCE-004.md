@@ -390,54 +390,50 @@ Deployment (seed 42, calibrated on half of v3): case P≥0.9 → threshold 0.877
 the production artifact moved from `artifacts/variant_case_v3train` to
 `artifacts/variant_case_v3train_cjk` (`config.deploy.json`).
 
-## Chinese external evaluation (60 documents)
+## Chinese evaluation (two sets, 2026-12-02)
 
-EuropePMC OA Chinese full texts (`scripts/fetch_zh_eval.py`): 91-document valid
-pool, 60 sampled (seed 31), annotated blind in Label Studio project 13, no
-conflicts. Scored with the production deploy config (case 0.877, variant 0.687).
+**Set 1 — random Chinese OA literature (60 documents).** EuropePMC harvest, 91-doc
+valid pool, 60 annotated (project 13). Positive rate 3/60 case, 2/60 variant —
+random Chinese OA literature is ~3 % positive, so ranking metrics on it are
+uninformative. At the deploy threshold variant flagged 23/59 (P 0.087).
 
-| Task | n (pos) | AP | AP 95% CI | AUC | AUC 95% CI | at deploy threshold |
-| --- | --- | --- | --- | --- | --- | --- |
-| case | 60 (3) | 0.756 | [0.31, 1.00] | 0.982 | [0.93, 1.00] | P 1.000 / R 0.333 |
-| variant | 59 (2) | 0.750 | [0.25, 1.00] | 0.982 | [0.93, 1.00] | P 0.087 / R 1.000 / 23 flagged |
+**Set 2 — case-targeted (59 documents).** Harvested by case-report title cues
+(`TITLE:"1例"/"一例"/"家系"/"病例报告"`) through NCBI efetch after EuropePMC
+full-text endpoints kept failing: 199 fetched → 117 passed CJK+case+variant
+cues → 60 sampled (59 new + 1 reused). Annotated in project 14: case 59/59
+positive by construction, variant 47/59 positive.
 
-Reading:
+| Set | Task | n (pos) | AP | AUC | P / R / F1 at deploy threshold (0.877 / 0.687) |
+| --- | --- | --- | --- | --- | --- |
+| random | case | 60 (3) | 0.756 | 0.982 | 1.000 / 0.333 / 0.500 |
+| random | variant | 59 (2) | 0.750 | 0.982 | 0.087 / 1.000 / 0.160 |
+| case-targeted | case | 59 (59) | — (single class) | — | 1.000 / 0.915 / 0.956 |
+| case-targeted | variant | 59 (47) | **0.950** | 0.821 | 0.797 / 1.000 / 0.887 |
+| pooled (both) | case | 119 (62) | 0.999 | 0.999 | 1.000 / 0.887 / 0.940 |
+| pooled (both) | variant | 118 (49) | **0.948** | 0.965 | 0.598 / 1.000 / 0.748 |
 
-- The harvest is dominated by non-case Chinese OA articles: only 3/60 case
-  positives and 2/60 variant positives. Ranking metrics over 2-3 positives are
-  uninformative (CIs cover most of [0, 1]); do not quote them as quality.
-- The deployment threshold does **not** transfer: calibrated on a 56 %-prevalent
-  Lingua distribution, it flags 23/59 documents here and precision falls to 0.087.
-  Thresholds are corpus-specific and must be re-fitted per deployment population.
-- Harvest cost: ~30 % of fetched Chinese OA records pass the CJK+genetics filter,
-  but positive yield after random sampling is ~3 %. Getting 20 positives needs
-  ~600 annotated random documents; a case-enriched source (Chinese case-report
-  journals) is required for a meaningful variant metric. A targeted journal
-  harvest (ISSN 1008-8830 + Zhejiang Da Xue Xue Bao) passed 3 of 100 fetches and
-  was abandoned; EuropePMC pagination also returns 503/SSL EOF frequently.
+The pooled `case` numbers are an artefact of the design (set 2 is all-positive by
+construction); ignore them. Variant ranking on Chinese case reports (AP 0.95) is
+the usable number, with the caveat that the case-targeted pool is easier than a
+random queue.
 
-### Case-targeted Chinese harvest (for the second set)
+Calibration on the pooled variant scores (`scripts/calibrate_thresholds.py`,
+118 documents, 49 positive):
 
-Random Chinese OA literature is ~3 % positive, so a second batch was harvested by
-case-report title cues through NCBI efetch (EuropePMC full-text pagination kept
-returning 503/SSL EOF): 199 fetched → 117 passed CJK≥300 + case + variant cues →
-60 sampled (59 new, 1 reused). Titles contain 例 in 54/60, HGVS in 20/60, median
-5,252 CJK characters. Uploaded as project 14; results pending annotation.
+| Deployment prevalence | Target | Threshold | Precision | Recall | Flag rate |
+| --- | --- | --- | --- | --- | --- |
+| 41.5 % (pool as sampled) | P≥0.9 | 0.916 | 0.919 | 0.694 | 31.4 % |
+| 30 % | P≥0.9 | 0.916 | 0.911 | 0.694 | 22.9 % |
+| 3.8 % | P≥0.9 | 0.935 | 1.000 | 0.449 | 1.7 % |
+| 3.8 % | R≥0.9 | 0.887 | 0.272 | 0.959 | 13.4 % |
 
-### Threshold transfer, quantified
+So for a Chinese queue with a low positive rate, precision-first means roughly
+half the recall at threshold ≈0.94; recall-first means threshold ≈0.89 with
+precision ≈0.27. The stated deploy threshold (0.687) belongs to the Lingua prior
+and must not be reused here.
 
-`scripts/calibrate_thresholds.py` reweights a labelled set to a target prevalence
-and reports the threshold that holds the precision target. On the v3 variant
-scores (190 documents, 56 % positive):
-
-| Deployment prevalence | Threshold for P≥0.9 | Precision | Recall | Flag rate |
-| --- | --- | --- | --- | --- |
-| 56 % (corpus) | 0.800 | 0.906 | 0.542 | 33.7 % |
-| 3 % (external Chinese OA) | 0.961 | 1.000 | 0.047 | 0.14 % |
-
-So at a 3 %-prevalent population a precision target costs almost all recall; the
-saved deploy threshold (0.687) is only valid for the corpus prior. Calibrate per
-deployment population, and prefer a recall target when the prevalence is low.
+Harvest cost: ~30 % of fetched Chinese OA records pass CJK+genetics filters; the
+random pool is ~3 % positive, the case-cue pool is ~80 % positive (47/59).
 
 ## Artefacts
 

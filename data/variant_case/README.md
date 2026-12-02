@@ -97,8 +97,9 @@ AP 0.607 → 0.768，en/es 持平。部署配置 `artifacts/variant_case_v3train
 **部署前必做**：按目标人群重标阈值（`scripts/calibrate_thresholds.py --prevalence …`）。
 同一阈值从 56% 阳性率搬到 3% 阳性率，precision 目标会把召回压到 0.05。
 
-外部中文评测（60 篇外采 OA，2026-12-02）：case 3 阳性、variant 2 阳性；部署阈值下
-variant 标了 23/59 篇（P 0.087）——2–3 个阳性上不报 AP/AUC。详见 EVIDENCE-004。
+中文评测（2026-12-02）：病例定向集 59 篇（variant 47 阳性）variant AP **0.950** / AUC 0.821；
+随机中文文献 60 篇仅 2 个阳性，只用于看低先验下的精度（部署阈值下 P 0.087）。中文阈值需
+单独标定：P≥0.9 @3.8% 阳性率 → 0.935（R 0.449）；R≥0.9 → 0.887（P 0.272）。详见 EVIDENCE-004。
 
 ## 已知缺口
 
