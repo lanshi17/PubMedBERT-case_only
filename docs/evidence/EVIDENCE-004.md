@@ -445,6 +445,7 @@ The production checkpoint is published as `lanshi/variant-case-dora`
 | Files | `model.safetensors`, `config.json`, `config.deploy.json`, `config.deploy_zh.json`, `tokenizer.json`, `tokenizer_config.json`, `load_model.py`, `eval_metrics.json`, `README.md`, `.gitattributes` |
 | Weights | 440.43 MB safetensors, 110,096,644 parameters, `load_state_dict(strict=True)` passes |
 | Config hash | remote `config.json` sha256 == local staging sha256 (`b30418d5…`) |
+| Weight hash | remote LFS `sha256=986e76a1…`, size 440,428,464 bytes — identical to the local staging file |
 | Loader check | `docs/hf/load_model.py` reproduces the training predictor's raw softmax exactly on the Chinese case set (case 0.6876 / variant 0.6925) |
 | Account | authenticated as `lanshi` via `hf auth login` against `https://huggingface.co` |
 
