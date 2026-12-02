@@ -33,6 +33,7 @@ import pandas as pd
 
 SEARCH = "https://www.ebi.ac.uk/europepmc/webservices/rest/search"
 FULLTEXT = "https://www.ebi.ac.uk/europepmc/webservices/rest/{pmcid}/fullTextXML"
+NCBI_FULLTEXT = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pmc&retmode=xml&id={pmcid}"
 CJK = re.compile(r"[\u4e00-\u9fff]")
 TAG = re.compile(r"<[^>]+>")
 SPACE = re.compile(r"\s+")
@@ -95,6 +96,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--existing", default=None, help="previous candidate CSV; pool ids are skipped")
     parser.add_argument("--case-cue", action="store_true", help="require 病例/家系/患儿/先证者 wording")
     parser.add_argument("--variant-cue", action="store_true", help="require an HGVS-like variant or 突变+基因")
+    parser.add_argument("--source", choices=["europepmc", "ncbi"], default="europepmc")
     parser.add_argument("--out", required=True)
     parser.add_argument("--manifest", required=True)
     args = parser.parse_args(argv)
@@ -111,12 +113,19 @@ def main(argv: list[str] | None = None) -> int:
     pages = 0
 
     def fetch(pmcid: str) -> str | None:
+        url = (
+            NCBI_FULLTEXT.format(pmcid=pmcid)
+            if args.source == "ncbi"
+            else FULLTEXT.format(pmcid=pmcid)
+        )
         try:
-            return _get(FULLTEXT.format(pmcid=pmcid)).decode("utf-8", "ignore")
+            if args.source == "ncbi":
+                time.sleep(0.35)  # stay under the 3 req/s E-utilities limit
+            return _get(url).decode("utf-8", "ignore")
         except Exception:  # noqa: BLE001 - one bad record must not stop the harvest
             return None
 
-    with ThreadPoolExecutor(max_workers=8) as executor:
+    with ThreadPoolExecutor(max_workers=4 if args.source == "ncbi" else 8) as executor:
         while len(pool) < args.pool and tried < args.max_fetch and pages < 20:
             try:
                 records, cursor_next = search(args.query, page_size=args.page_size, cursor=cursor)
@@ -192,7 +201,11 @@ def main(argv: list[str] | None = None) -> int:
         "seed": args.seed,
         "case_cue_share": float(frame["case_cue"].astype(int).mean()),
         "median_cjk_chars": int(frame["cjk_chars"].astype(int).median()),
-        "source": "EuropePMC fullTextXML (OPEN_ACCESS, xml:lang=zh records)",
+        "source": (
+            "NCBI efetch (db=pmc) full text"
+            if args.source == "ncbi"
+            else "EuropePMC fullTextXML (OPEN_ACCESS, xml:lang=zh records)"
+        ),
     }
     Path(args.manifest).expanduser().write_text(
         json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"

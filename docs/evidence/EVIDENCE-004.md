@@ -416,6 +416,14 @@ Reading:
   harvest (ISSN 1008-8830 + Zhejiang Da Xue Xue Bao) passed 3 of 100 fetches and
   was abandoned; EuropePMC pagination also returns 503/SSL EOF frequently.
 
+### Case-targeted Chinese harvest (for the second set)
+
+Random Chinese OA literature is ~3 % positive, so a second batch was harvested by
+case-report title cues through NCBI efetch (EuropePMC full-text pagination kept
+returning 503/SSL EOF): 199 fetched → 117 passed CJK≥300 + case + variant cues →
+60 sampled (59 new, 1 reused). Titles contain 例 in 54/60, HGVS in 20/60, median
+5,252 CJK characters. Uploaded as project 14; results pending annotation.
+
 ### Threshold transfer, quantified
 
 `scripts/calibrate_thresholds.py` reweights a labelled set to a target prevalence

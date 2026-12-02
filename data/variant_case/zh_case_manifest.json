@@ -1,0 +1,13 @@
+{
+  "query": "LANG:chi AND OPEN_ACCESS:y AND (TITLE:\"1例\" OR TITLE:\"一例\" OR TITLE:\"家系\" OR TITLE:\"病例报告\" OR TITLE:\"病例\")",
+  "source": "NCBI efetch (db=pmc) full text",
+  "fetched": 199,
+  "valid_pool": 117,
+  "sampled": 60,
+  "emitted": 59,
+  "overlap_with_zh_v1": 1,
+  "seed": 61,
+  "case_cue_share": 1.0,
+  "median_cjk_chars": 2849,
+  "note": "one document overlapped the first Chinese set and is reused with its existing gold label"
+}

@@ -234,6 +234,34 @@ LS_REFRESH_TOKEN=... .venv/bin/python scripts/export_ls_annotations.py \
 （59 篇里标了 23 篇）——说明在语料上标定的阈值不能直接搬到外部中文分布。AP/AUC 在
 2–3 个阳性上不具解释力（见 EVIDENCE-004）。
 
+## 中文病例评测集 v2（59 条，定向）
+
+第一版 60 条外采中文 OA 只有 2 个 variant 阳性（随机文献的病例率 ~3%），不足以评估
+中文排序。第二版改用**中文病例报告标题**定向抓取：
+
+- 查询：`LANG:chi AND OPEN_ACCESS:y AND (TITLE:"1例" OR TITLE:"一例" OR TITLE:"家系" OR TITLE:"病例报告" OR TITLE:"病例")`
+- 全文来源换成 **NCBI efetch（db=pmc）**——EuropePMC 的 fullTextXML 分页与全文接口在这台机器上
+  频繁 503/SSL EOF，NCBI 稳定得多（4 s/篇、中文全文完整）。
+- 抓取 199 篇，117 篇通过（CJK ≥ 300 字 + 病例线索 + 变异线索），抽 60 篇；其中 1 篇与第一版
+  重叠（复用已有金标），实际新增 **59** 篇。
+- 标题含“例”54/60，含 HGVS 20/60，正文 CJK 中位 5,252 字。
+- 平台：Label Studio 项目 **14**（"中文病例评测集 v2（59 条）"），盲标。
+- 文件：`data/variant_case/zh_case_candidates.csv`（含全文，gitignored）、
+  `gold/candidates_zh_case_v1.csv`（无全文清单）、`data/variant_case/zh_case_manifest.json`。
+
+标注完成后，中文评测 = 第一版 60 + 本版 59 + 复用的 1 条：
+
+```bash
+LS_REFRESH_TOKEN=... .venv/bin/python scripts/export_ls_annotations.py \
+  --project 14 --out-dir data/variant_case/gold --name zh_case_v1
+
+.venv/bin/python scripts/eval_gold.py \
+  --config artifacts/variant_case_v3train_cjk/config.deploy.json \
+  --data data/variant_case/zh_case_candidates.csv \
+  --gold data/variant_case/gold/gold_zh_case_v1.csv \
+  --output artifacts/variant_case_v3train_cjk/gold_eval_zh_case_v1.jsonl --device cuda
+```
+
 ## 评测
 
 ```bash

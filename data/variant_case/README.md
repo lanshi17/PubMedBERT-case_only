@@ -17,7 +17,7 @@
 | 文本 | markdown 全文；中位约 40k 字符；CJK 原文用 `translated_text` 英文译文 |
 | `weak` | 全部 1（来源是流水线/模型草稿，不是人工金标） |
 | 金标候选 | `gold/candidates_v1.csv`，170 条待人工裁决 |
-| 标注平台 | v1 `projects/9`、v2 `projects/10`、v3 `projects/12`（均已冻结）；中文评测集 `projects/13`（60 条，待标） |
+| 标注平台 | v1 `projects/9`、v2 `projects/10`、v3 `projects/12`（已冻结）；中文随机集 `projects/13`（60 条，已标）；中文病例集 `projects/14`（59 条，待标） |
 | 金标回灌 | `configs/domain_variant_case.yaml` 的 `data.extra_labels` 指向 `gold/gold_v1_labels.csv`（317 条覆盖弱标） |
 
 导入清单：`IMPORT.json`（来源目录、文件数/字节、标签分布、推导规则）。
