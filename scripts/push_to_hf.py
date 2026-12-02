@@ -84,6 +84,8 @@ def main() -> None:
         )
         raise SystemExit(2)
 
+    if "huggingface.co" not in api.endpoint:
+        print(f"warning: uploading to non-default endpoint {api.endpoint}", file=sys.stderr)
     staging = args.staging.resolve()
     if not (staging / "model.safetensors").exists():
         raise SystemExit(f"missing {staging / 'model.safetensors'}; run export_hf_bundle.py first")
