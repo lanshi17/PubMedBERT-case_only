@@ -11,20 +11,14 @@ is the merged multi-task model requested after the case-only baseline.
 
 ## Architecture
 
-```mermaid
-flowchart LR
-  A[title + abstract + full text] --> B[480-token chunks<br/>max 12, keep first 2]
-  B --> C[PubMedBERT + DoRA<br/>query / value]
-  C --> D[chunk masked mean]
-  D --> E[L2 mean_all ‖ L2 mean_first_2<br/>1536-d]
-  E --> F1[case head]
-  E --> F2[variant head]
-  F1 --> G1[p(case) ≥ 0.877]
-  F2 --> G2[p(variant) ≥ 0.687]
-```
+<img src="docs/figures/variant_case_architecture.png" alt="Architecture: frozen PubMedBERT with DoRA adapters, two pooling branches, case and variant heads" width="760">
 
-Publication-ready vector version (draw.io source, SVG, PDF, PNG):
-[`docs/figures/`](docs/figures/README.md).
+*Figure 1. One frozen PubMedBERT encoder with DoRA adapters feeds a 1536-d
+document feature to two heads. Editable source and vector exports:
+[`docs/figures/`](docs/figures/variant_case_architecture.drawio)
+([SVG](docs/figures/variant_case_architecture.svg),
+[PDF](docs/figures/variant_case_architecture.pdf),
+[caption and notes](docs/figures/README.md)).*
 
 - Encoder: `NeuML/pubmedbert-base-embeddings` by default (BiomedBERT
   architecture, SentenceTransformer-tuned weights).
