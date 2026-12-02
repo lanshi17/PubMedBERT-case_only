@@ -68,6 +68,9 @@ def main() -> None:
         shutil.copyfile(artifact / "checkpoint" / name, staging / name)
 
     shutil.copyfile(ROOT / "docs" / "hf" / "load_model.py", staging / "load_model.py")
+    pycache = staging / "__pycache__"
+    if pycache.exists():
+        shutil.rmtree(pycache)
     shutil.copyfile(ROOT / "docs" / "hf" / "README.md", staging / "README.md")
 
     metrics = {

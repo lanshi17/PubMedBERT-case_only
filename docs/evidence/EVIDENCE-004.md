@@ -435,6 +435,24 @@ and must not be reused here.
 Harvest cost: ~30 % of fetched Chinese OA records pass CJK+genetics filters; the
 random pool is ~3 % positive, the case-cue pool is ~80 % positive (47/59).
 
+## Hugging Face publication (2026-12-02)
+
+The production checkpoint is published as `lanshi/variant-case-dora`
+(Apache-2.0, public): <https://huggingface.co/lanshi/variant-case-dora>.
+
+| Item | Result |
+| --- | --- |
+| Files | `model.safetensors`, `config.json`, `config.deploy.json`, `config.deploy_zh.json`, `tokenizer.json`, `tokenizer_config.json`, `load_model.py`, `eval_metrics.json`, `README.md`, `.gitattributes` |
+| Weights | 440.43 MB safetensors, 110,096,644 parameters, `load_state_dict(strict=True)` passes |
+| Config hash | remote `config.json` sha256 == local staging sha256 (`b30418d5…`) |
+| Loader check | `docs/hf/load_model.py` reproduces the training predictor's raw softmax exactly on the Chinese case set (case 0.6876 / variant 0.6925) |
+| Account | authenticated as `lanshi` via `hf auth login` against `https://huggingface.co` |
+
+Operational notes: the shell environment sets `HF_ENDPOINT=https://hf-mirror.com`
+and an unrelated `HF_TOKEN`, which silently routed early attempts away from the
+Hub; `scripts/push_to_hf.py` now resolves the cached login first and reports the
+endpoint and token source.
+
 ## Artefacts
 
 `artifacts/variant_case/` (gitignored): `cv/fold_{0..4}.json` (with

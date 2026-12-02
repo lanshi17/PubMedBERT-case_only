@@ -185,6 +185,18 @@ The tests use a deterministic fake tokenizer and a tiny local encoder, so they
 do not download weights. The smoke config uses
 `hf-internal-testing/tiny-random-bert` for an optional end-to-end CPU run.
 
+## Model weights
+
+The trained checkpoint (PubMedBERT + DoRA, `case` and `variant` heads) is
+published on the Hub:
+
+- https://huggingface.co/lanshi/variant-case-dora — safetensors weights,
+  `config.deploy.json` / `config.deploy_zh.json`, tokenizer, self-contained
+  `load_model.py`, evaluation metrics and a model card.
+
+Reproduce the bundle with `scripts/export_hf_bundle.py` and upload with
+`scripts/push_to_hf.py --repo-id <user>/variant-case-dora`.
+
 ## Reference results
 
 The source project trained the two tasks as separate models. These are
