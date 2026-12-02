@@ -5,11 +5,13 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from augment_cjk import is_cjk, mirror_labels  # noqa: E402
+from calibrate_thresholds import pick, sweep, weights_for  # noqa: E402
 from eval_gold import confusion, scores_metrics  # noqa: E402
 from eval_multilingual import detect_language  # noqa: E402
 from export_ls_annotations import consensus, parse_result  # noqa: E402
@@ -161,3 +163,19 @@ def test_mirror_labels_copies_only_augmented_documents() -> None:
     assert len(combined) == 3
     assert set(combined.doc_id) == {"d1", "d2", "d1_cjk"}
     assert combined[combined.doc_id == "d1_cjk"].label.item() == "1"
+
+
+def test_prevalence_weights_rescale_classes() -> None:
+    y = np.array([1, 0, 0, 0])
+    w = weights_for(y, 0.5)
+    assert w[0] == pytest.approx(2.0)
+    assert w[1] == pytest.approx(0.5 / 0.75)
+
+
+def test_sweep_and_pick_precision_target() -> None:
+    y = np.array([1, 1, 0, 0])
+    scores = np.array([0.9, 0.4, 0.6, 0.1])
+    table = sweep(y, scores, weights_for(y, None))
+    choice = pick(table, target_precision=0.9, target_recall=None)
+    assert choice is not None and choice["precision"] >= 0.9
+    assert choice["threshold"] >= 0.9 - 1e-9

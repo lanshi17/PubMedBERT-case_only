@@ -412,7 +412,24 @@ Reading:
 - Harvest cost: ~30 % of fetched Chinese OA records pass the CJK+genetics filter,
   but positive yield after random sampling is ~3 %. Getting 20 positives needs
   ~600 annotated random documents; a case-enriched source (Chinese case-report
-  journals) is required for a meaningful variant metric.
+  journals) is required for a meaningful variant metric. A targeted journal
+  harvest (ISSN 1008-8830 + Zhejiang Da Xue Xue Bao) passed 3 of 100 fetches and
+  was abandoned; EuropePMC pagination also returns 503/SSL EOF frequently.
+
+### Threshold transfer, quantified
+
+`scripts/calibrate_thresholds.py` reweights a labelled set to a target prevalence
+and reports the threshold that holds the precision target. On the v3 variant
+scores (190 documents, 56 % positive):
+
+| Deployment prevalence | Threshold for P≥0.9 | Precision | Recall | Flag rate |
+| --- | --- | --- | --- | --- |
+| 56 % (corpus) | 0.800 | 0.906 | 0.542 | 33.7 % |
+| 3 % (external Chinese OA) | 0.961 | 1.000 | 0.047 | 0.14 % |
+
+So at a 3 %-prevalent population a precision target costs almost all recall; the
+saved deploy threshold (0.687) is only valid for the corpus prior. Calibrate per
+deployment population, and prefer a recall target when the prevalence is low.
 
 ## Artefacts
 

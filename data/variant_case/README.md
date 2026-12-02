@@ -93,7 +93,12 @@ data/variant_case/
 
 对照未增强模型（0.9225 / 0.8354）：variant +0.017、case 持平。多语种原文：ja variant
 AP 0.607 → 0.768，en/es 持平。部署配置 `artifacts/variant_case_v3train_cjk/config.deploy.json`。
-详见 `docs/evidence/EVIDENCE-004.md`。
+
+**部署前必做**：按目标人群重标阈值（`scripts/calibrate_thresholds.py --prevalence …`）。
+同一阈值从 56% 阳性率搬到 3% 阳性率，precision 目标会把召回压到 0.05。
+
+外部中文评测（60 篇外采 OA，2026-12-02）：case 3 阳性、variant 2 阳性；部署阈值下
+variant 标了 23/59 篇（P 0.087）——2–3 个阳性上不报 AP/AUC。详见 EVIDENCE-004。
 
 ## 已知缺口
 
