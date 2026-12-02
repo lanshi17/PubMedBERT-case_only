@@ -15,11 +15,32 @@ Usage
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_STAGING = ROOT / "artifacts" / "hf_upload" / "variant-case-dora"
+
+
+def candidate_tokens(explicit: str | None) -> list[tuple[str | None, str]]:
+    """Token candidates in preference order: explicit, cached login, env var."""
+    found: list[tuple[str | None, str]] = []
+    if explicit:
+        found.append((explicit, "--token"))
+    hf_home = Path(os.environ.get("HF_HOME", Path.home() / ".cache" / "huggingface"))
+    for label, path in (
+        ("$HF_HOME/token", hf_home / "token"),
+        ("~/.huggingface/token", Path.home() / ".huggingface" / "token"),
+    ):
+        if path.exists():
+            token = path.read_text(encoding="utf-8").strip()
+            if token:
+                found.append((token, label))
+    env_token = os.environ.get("HF_TOKEN")
+    if env_token:
+        found.append((env_token, "HF_TOKEN"))
+    return found
 
 
 def main() -> None:
@@ -37,21 +58,31 @@ def main() -> None:
     from huggingface_hub import HfApi
     from huggingface_hub.utils import HfHubHTTPError
 
-    token = args.token
-    api = HfApi(endpoint=args.endpoint, token=token)
-
-    try:
-        user = api.whoami()
-        print(f"authenticated as: {user.get('name')}")
-    except HfHubHTTPError as exc:
+    api = None
+    errors: list[str] = []
+    for token, source in candidate_tokens(args.token):
+        attempt = HfApi(endpoint=args.endpoint, token=token)
+        try:
+            user = attempt.whoami()
+        except HfHubHTTPError as exc:
+            errors.append(f"{source}: {exc}")
+            continue
+        api = attempt
+        print(f"authenticated as: {user.get('name')} (token from {source})")
+        break
+    if api is None:
         print(
-            "Hugging Face authentication failed.\n"
-            f"  endpoint: {args.endpoint}\n"
-            f"  error: {exc}\n"
-            "Run `hf auth login` or set a valid HF_TOKEN, then retry.",
+            "Hugging Face authentication failed; tried: "
+            + "; ".join(source for _, source in candidate_tokens(args.token)),
             file=sys.stderr,
         )
-        raise SystemExit(2) from exc
+        for line in errors:
+            print(f"  {line}", file=sys.stderr)
+        print(
+            "Run `env -u HF_TOKEN hf auth login` (a stale HF_TOKEN shadows the cached login), then retry.",
+            file=sys.stderr,
+        )
+        raise SystemExit(2)
 
     staging = args.staging.resolve()
     if not (staging / "model.safetensors").exists():
