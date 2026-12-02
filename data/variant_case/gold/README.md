@@ -229,6 +229,11 @@ LS_REFRESH_TOKEN=... .venv/bin/python scripts/export_ls_annotations.py \
   --output artifacts/variant_case_v3train_cjk/gold_eval_zh_v1.jsonl --device cuda
 ```
 
+**结果（2026-12-02）**：60/60 标完，无冲突；case 阳性 3、variant 阳性 2（外采中文 OA
+文献的病例率只有 ~3%）。部署阈值下：case P 1.000 / R 0.333；variant P 0.087 / R 1.000
+（59 篇里标了 23 篇）——说明在语料上标定的阈值不能直接搬到外部中文分布。AP/AUC 在
+2–3 个阳性上不具解释力（见 EVIDENCE-004）。
+
 ## 评测
 
 ```bash

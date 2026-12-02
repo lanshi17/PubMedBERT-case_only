@@ -390,6 +390,30 @@ Deployment (seed 42, calibrated on half of v3): case P≥0.9 → threshold 0.877
 the production artifact moved from `artifacts/variant_case_v3train` to
 `artifacts/variant_case_v3train_cjk` (`config.deploy.json`).
 
+## Chinese external evaluation (60 documents)
+
+EuropePMC OA Chinese full texts (`scripts/fetch_zh_eval.py`): 91-document valid
+pool, 60 sampled (seed 31), annotated blind in Label Studio project 13, no
+conflicts. Scored with the production deploy config (case 0.877, variant 0.687).
+
+| Task | n (pos) | AP | AP 95% CI | AUC | AUC 95% CI | at deploy threshold |
+| --- | --- | --- | --- | --- | --- | --- |
+| case | 60 (3) | 0.756 | [0.31, 1.00] | 0.982 | [0.93, 1.00] | P 1.000 / R 0.333 |
+| variant | 59 (2) | 0.750 | [0.25, 1.00] | 0.982 | [0.93, 1.00] | P 0.087 / R 1.000 / 23 flagged |
+
+Reading:
+
+- The harvest is dominated by non-case Chinese OA articles: only 3/60 case
+  positives and 2/60 variant positives. Ranking metrics over 2-3 positives are
+  uninformative (CIs cover most of [0, 1]); do not quote them as quality.
+- The deployment threshold does **not** transfer: calibrated on a 56 %-prevalent
+  Lingua distribution, it flags 23/59 documents here and precision falls to 0.087.
+  Thresholds are corpus-specific and must be re-fitted per deployment population.
+- Harvest cost: ~30 % of fetched Chinese OA records pass the CJK+genetics filter,
+  but positive yield after random sampling is ~3 %. Getting 20 positives needs
+  ~600 annotated random documents; a case-enriched source (Chinese case-report
+  journals) is required for a meaningful variant metric.
+
 ## Artefacts
 
 `artifacts/variant_case/` (gitignored): `cv/fold_{0..4}.json` (with

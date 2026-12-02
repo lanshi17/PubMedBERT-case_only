@@ -37,7 +37,7 @@ CJK = re.compile(r"[\u4e00-\u9fff]")
 TAG = re.compile(r"<[^>]+>")
 SPACE = re.compile(r"\s+")
 GENETICS = re.compile(r"突变|变异|基因|染色体|缺失|重复")
-CASE_CUE = re.compile(r"病例|家系|患儿|患者|先证者")
+CASE_CUE = re.compile(r"病例|家系|患儿|先证者|\d+\s*例|一例")
 
 
 def _get(url: str, timeout: int = 20, attempts: int = 2) -> bytes:
@@ -93,6 +93,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--seed", type=int, default=31)
     parser.add_argument("--min-cjk", type=int, default=300)
     parser.add_argument("--existing", default=None, help="previous candidate CSV; pool ids are skipped")
+    parser.add_argument("--case-cue", action="store_true", help="require 病例/家系/患儿/先证者 wording")
+    parser.add_argument("--variant-cue", action="store_true", help="require an HGVS-like variant or 突变+基因")
     parser.add_argument("--out", required=True)
     parser.add_argument("--manifest", required=True)
     args = parser.parse_args(argv)
@@ -141,7 +143,14 @@ def main(argv: list[str] | None = None) -> int:
                 cjk = len(CJK.findall(text))
                 if cjk < args.min_cjk or not GENETICS.search(title + abstract + text[:4000]):
                     continue
-                has_case = bool(CASE_CUE.search(title + abstract + text[:4000]))
+                head = title + abstract + text[:6000]
+                has_case = bool(CASE_CUE.search(head))
+                if args.case_cue and not has_case:
+                    continue
+                if args.variant_cue and not (
+                    re.search(r"\b[cp]\.\d+", text) or ("突变" in head and "基因" in head)
+                ):
+                    continue
                 pool.append(
                     {
                         "doc_id": pmcid,
